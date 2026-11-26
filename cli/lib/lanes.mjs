@@ -16,6 +16,8 @@ const QUESTION_PATTERNS = [
   /(정해|골라|알려|말씀해|선택해|결정해|확인해|승인해|답해|지정해|판단해|검토해|실행해|입력해|넣어|눌러|허용해|보내)\s*주(세요|시면|십시오|실래요|시겠어요|시겠습니까|시길)/,
   // "Say the word": '"시작"이라고 해 주세요'.
   /라고\s*(해|말씀해|입력해)\s*주(세요|십시오)/,
+  // A next step that waits for the person's approval of the result: '괜찮으시면 인쇄용 파일로 넘어가겠습니다'.
+  /(괜찮|좋)으시?면\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
   /\b(shall i|should i|would you like|do you want|please confirm|let me know|tell me (which|whether|if)|which (one|option|would you)|can you confirm|okay to proceed|your call|up to you)\b/i
 ]
 
@@ -30,6 +32,17 @@ const DECISION_NEGATED = /불필요|필요\s*(없|하지\s*않)|\bno decisions? 
 // A direct question in the same sentence ("원하시면 지금 배포할까요?") still counts.
 const OFFER_SENTENCE = /(원하시면|필요하시?면|싶으시?면|있으시?면|실\s*거면|\bif you(?:'d| would)? (?:want|like|need|prefer)\b|\blet me know if\b|\btell me if you (?:want|need)\b)[^?]*$/i
 
+// A closer asking for the next task ("다음 작업을 알려 주세요", "tell me what to work on next"): the
+// work is done and nothing is pending, so it is an offer too. Asking to pick among listed things
+// ("다음 중 …") is not this.
+const NEXT_TASK_CLOSER = /다음(에|으로)?\s+((진행|작업|처리)?할\s+)?(작업|일|프로그램|과제|요청|지시|주제)[이가을를은는도]?\s+([가-힣]+\s+)?(알려|정해|말씀해)\s*주|다음\s+(작업|일|프로그램|과제)[이가]\s+(정해지|생기)면|\b(let me know|tell me) what\b[^.?]*\bnext\b/i
+
+// A request that only applies if a problem comes back or a guess turns out wrong ("시간 초과가 또
+// 생기면 알려 주세요", "모바일을 두고 하신 말씀인 거라면 말씀해 주세요"): nothing is pending now, so
+// it is an offer as well. "재부팅이 끝나면 알려 주세요" is not this: there the agent waits for the
+// person.
+const IF_IT_HAPPENS = /((다시|또|같은|문제|오류|에러|이상)[^.?!]{0,20}(?<!끝)(나|생기|발생하|반복되)면|거라면)\s[^.?!]*(알려|말씀해)\s*주(세요|시면|십시오)/
+
 // A Korean question with notes after it on the same line ("…넣을까요? 나머지는 내일 봐도 됩니다."),
 // but not one the agent goes on to answer itself ("왜 실패했을까요? 캐시 키 때문입니다.").
 const KOREAN_QUESTION = /[가-힣](까요|나요|가요)\?/
@@ -38,7 +51,11 @@ const SELF_ANSWERED = /^[\s\-*\d.)]*(왜|어째서)\s/
 function asksThePerson(line) {
   // A question mark at the end of the line counts as written; the other patterns skip offers.
   if (/\?\s*$/.test(line)) return true
-  const sentences = line.split(/(?<=[.!?])\s+/).filter((sentence) => !OFFER_SENTENCE.test(sentence))
+  // Emphasis marks would hide sentence ends ("**…알려 주세요.** 필요하시면 …").
+  const sentences = line
+    .replace(/\*\*/g, '')
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !OFFER_SENTENCE.test(sentence) && !NEXT_TASK_CLOSER.test(sentence) && !IF_IT_HAPPENS.test(sentence))
   if (sentences.some((sentence) => KOREAN_QUESTION.test(sentence) && !SELF_ANSWERED.test(sentence))) return true
   const rest = sentences.join(' ')
   return QUESTION_PATTERNS.some((re) => re.test(rest)) || (DECISION_MARKER.test(rest) && !DECISION_NEGATED.test(rest))
@@ -61,7 +78,7 @@ function replyLines(text) {
 // intent ("…하겠습니다", "I'll …") with a word that makes it the immediate next step ("이제",
 // "다음으로", "…부터", "now", "next", "start with"). False alarms cost more than misses here, so
 // anything that reads as waiting, later, conditional or a standing promise is left alone.
-const KO_INTENT = /(겠습니다|겠어요|[할갈볼둘낼쓸]게요|(시작|진행|착수|확인|점검|수정|처리|작업|적용|실행|검토|정리|반영|구현|조사|분석|재시도)합니다|(넘어|들어|이어)갑니다)[.!…]*$/
+const KO_INTENT = /(겠습니다|겠어요|[할갈볼둘낼쓸]게요|(시작|진행|착수|확인|점검|수정|처리|작업|적용|실행|검토|정리|반영|구현|조사|분석|재시도)합니다|(넘어|들어|이어)갑니다|(돌립|고칩|바꿉|만듭|살펴봅|옮깁|다듬습|맞춥)니다)[.!…]*$/
 const KO_NOW = /(^|[\s(])(이제|지금부터|지금\s*바로|바로|곧바로|곧장|이어서|먼저|우선(?![으순적])|다음(으로|은|\s*단계(로|는)))[\s,]|부터\s*(바로\s*)?[가-힣]*\s*(시작|진행|착수|확인|점검|수정|처리|작업|적용|살펴|고치|손대|해\s*보|하겠)|(이|위|아래|그)\s*(순서|계획|방향|방식)(대로|으로|로)\s/
 const EN_INTENT = /\b(i['’]ll|i will|i['’]m going to|i am going to|i['’]m (now |next )?(starting|proceeding|moving on|going ahead|continuing|beginning)|let me (start|begin|proceed|go ahead|continue|move on))\b|^(next|now|first),? (up )?(is|i|i['’]ll)\b|^(starting|proceeding|moving on|going ahead|continuing) (with|to|on|now)\b/i
 const EN_NOW = /\b(now|next|first|right away|immediately|straight away|go(ing)? ahead|start(ing)? (with|on|by|at|from)|begin(ning)? (with|by)|proceed(ing)?|moving on|continu(e|ing) (with|to|on))\b/i
