@@ -198,6 +198,48 @@ test('more lines that leave a choice with the person are detected', () => {
   assert.equal(detectQuestion('방침을 정하실 때까지는 기존 값을 그대로 씁니다.'), null)
 })
 
+// Detection round 2026-11-26: causes found in the labeled turns, with synthetic text.
+test('a next step that waits for approval of the result is a pending question', () => {
+  assert.equal(detectQuestion('표지 시안을 올렸습니다.\n살펴보시고 괜찮으면 인쇄용 파일로 넘어가겠습니다.'), '살펴보시고 괜찮으면 인쇄용 파일로 넘어가겠습니다.')
+  assert.equal(detectQuestion('목차 초안을 올렸습니다. 이 구성이 좋으시면 본문에 반영할게요.'), '목차 초안을 올렸습니다. 이 구성이 좋으시면 본문에 반영할게요.')
+  assert.equal(detectQuestion('괜찮으시면 이 번역본을 교정에 넘기겠습니다.\n파일은 out/ 폴더에 있습니다.'), '괜찮으시면 이 번역본을 교정에 넘기겠습니다.')
+  // No step of the agent's own hangs on it, or the step only depends on the person's wish.
+  assert.equal(detectQuestion('색 대비가 괜찮으면 검사에서 통과로 표시됩니다.'), null)
+  assert.equal(detectQuestion('표지 시안을 올렸습니다.\n원하시면 뒤표지 시안도 만들겠습니다.'), null)
+})
+
+test('a closer asking for the next task is an offer, not a pending question', () => {
+  assert.equal(detectQuestion('색인을 다시 만들었습니다.\n다음 작업을 알려 주세요.'), null)
+  assert.equal(detectQuestion('요금표 갱신까지 끝냈습니다. 다음에 처리할 일을 알려 주시면 그것부터 보겠습니다.'), null)
+  assert.equal(detectQuestion('열린 항목을 모두 닫았습니다.\n다음 과제가 생기면 말씀해 주세요.'), null)
+  assert.equal(detectQuestion('All done.\nLet me know what to work on next.'), null)
+  // Choosing among listed things, or settling something specific, is still an ask.
+  assert.equal(detectQuestion('다음 셋 중 어느 글꼴로 갈지 알려 주세요.'), '다음 셋 중 어느 글꼴로 갈지 알려 주세요.')
+  assert.equal(detectQuestion('다음 배포 시점을 정해 주세요.'), '다음 배포 시점을 정해 주세요.')
+  assert.equal(detectQuestion('Two drafts are ready.\nLet me know which one to send next.'), 'Let me know which one to send next.')
+})
+
+test('a request that only applies if a problem comes back is an offer', () => {
+  assert.equal(detectQuestion('재시도 간격을 늘렸고 지금은 정상입니다.\n시간 초과가 또 생기면 그때의 요청 번호를 알려 주세요.'), null)
+  assert.equal(detectQuestion('데스크톱 화면을 기준으로 맞췄습니다. 모바일을 두고 하신 말씀인 거라면 말씀해 주세요.'), null)
+  // Waiting for the person to finish something is still an ask.
+  assert.equal(detectQuestion('펌웨어를 올려 두었습니다.\n기기 재부팅이 끝나면 알려 주세요.'), '기기 재부팅이 끝나면 알려 주세요.')
+})
+
+test('emphasis marks do not hide a request that an offer follows on the same line', () => {
+  assert.equal(detectQuestion('**점검 창을 닫을 시각을 알려 주세요.** 요약본이 필요하시면 따로 만들겠습니다.'), '점검 창을 닫을 시각을 알려 주세요. 요약본이 필요하시면 따로 만들겠습니다.')
+  // An emphasized heading the agent answers itself stays quiet.
+  assert.equal(detectQuestion('**캐시는 제대로 비워졌나?**\n네, 남은 항목이 0개인 것을 확인했습니다.'), null)
+})
+
+test('a stalled turn can announce its step with a plain present-tense verb', () => {
+  assert.equal(detectStall('색인 형식을 바꿨습니다. 먼저 검색 벤치마크를 한 번 돌립니다.'), '먼저 검색 벤치마크를 한 번 돌립니다.')
+  assert.equal(detectStall('단위 표기가 섞여 있습니다. 이제 요금표의 단위 표기를 고칩니다.'), '이제 요금표의 단위 표기를 고칩니다.')
+  // What the program does, with no immediate step of the agent's own.
+  assert.equal(detectStall('배포 스크립트는 실패하면 이전 판으로 되돌립니다.'), null)
+  assert.equal(detectStall('저장할 때마다 먼저 형식을 맞춥니다.'), null)
+})
+
 // Seen live: a background shell kept the session "working" (monitoring) after the agent's turn
 // ended with a question, so the board showed it as running instead of "Needs you".
 test('a finished turn with a background shell still running counts as done', () => {

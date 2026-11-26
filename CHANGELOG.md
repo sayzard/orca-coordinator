@@ -77,6 +77,13 @@ All notable changes to this project are documented here. The format follows
   the same line ("…넣을까요? 나머지는 내일 봐도 됩니다."), requests for something only the person
   can do ("…실행해 주세요", "암호를 넣어 주십시오", '"시작"이라고 해 주세요'), and more lines that
   leave a choice ("정해 주실 것이 있습니다", "정하셔야 합니다", "…가운데 고르시면 됩니다").
+- The rules also find a next step that waits for the person's approval of the result
+  ("괜찮으시면 …하겠습니다", "이 구성이 좋으시면 …할게요") and a request that an offer follows on
+  the same line inside bold marks. They keep two more kinds of closers out of "Needs you": asking
+  for the next task ("다음 작업을 알려 주세요", "let me know what to work on next") and requests
+  that only apply if a problem comes back ("…또 생기면 알려 주세요").
+- The stalled-turn rule also reads a step announced with a plain present-tense verb
+  ("먼저 검색 벤치마크를 한 번 돌립니다").
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.
