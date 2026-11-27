@@ -84,6 +84,9 @@ All notable changes to this project are documented here. The format follows
   that only apply if a problem comes back ("…또 생기면 알려 주세요").
 - The stalled-turn rule also reads a step announced with a plain present-tense verb
   ("먼저 검색 벤치마크를 한 번 돌립니다").
+- The rules find a check handed to the person in plain words ("태블릿에서 한 번 봐 주세요",
+  "…맞으면 말해 주세요"), and keep "다음에는 무엇을 진행할지 알려 주세요" with candidates named
+  after it out of "Needs you", like the other next-task closers.
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.
