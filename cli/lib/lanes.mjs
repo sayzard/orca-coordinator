@@ -12,10 +12,12 @@ const QUESTION_PATTERNS = [
   // Korean questions ("shall I…?", "which way…?").
   /할까요|하시겠|괜찮을까|좋을까요|어떨까요|어떻게\s*할|진행할까|어느\s*(쪽|것|안)으로|원하시(나요|는지|는\s*(쪽|것|방향))/,
   // Korean requests to decide, reply or act: "정해/골라/알려/말씀해/… 주세요 · 주시면 · 주십시오",
-  // and things only the person can do ("실행해/입력해/넣어/눌러/허용해 주세요").
-  /(정해|골라|알려|말씀해|선택해|결정해|확인해|승인해|답해|지정해|판단해|검토해|실행해|입력해|넣어|눌러|허용해|보내)\s*주(세요|시면|십시오|실래요|시겠어요|시겠습니까|시길)/,
+  // and things only the person can do ("실행해/입력해/넣어/눌러/허용해 주세요"). The plain "말해 주세요" counts like "말씀해 주세요".
+  /(정해|골라|알려|말씀해|말해|선택해|결정해|확인해|승인해|답해|지정해|판단해|검토해|실행해|입력해|넣어|눌러|허용해|보내)\s*주(세요|시면|십시오|실래요|시겠어요|시겠습니까|시길)/,
   // "Say the word": '"시작"이라고 해 주세요'.
   /라고\s*(해|말씀해|입력해)\s*주(세요|십시오)/,
+  // A check the agent hands to the person, said plainly: '태블릿에서 한 번 봐 주세요', '현장에서 한 번 들어 봐 주세요'.
+  /봐\s*주(세요|십시오|시겠어요)/,
   // A next step that waits for the person's approval of the result: '괜찮으시면 인쇄용 파일로 넘어가겠습니다'.
   /(괜찮|좋)으시?면\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
   /\b(shall i|should i|would you like|do you want|please confirm|let me know|tell me (which|whether|if)|which (one|option|would you)|can you confirm|okay to proceed|your call|up to you)\b/i
@@ -33,9 +35,9 @@ const DECISION_NEGATED = /불필요|필요\s*(없|하지\s*않)|\bno decisions? 
 const OFFER_SENTENCE = /(원하시면|필요하시?면|싶으시?면|있으시?면|실\s*거면|\bif you(?:'d| would)? (?:want|like|need|prefer)\b|\blet me know if\b|\btell me if you (?:want|need)\b)[^?]*$/i
 
 // A closer asking for the next task ("다음 작업을 알려 주세요", "tell me what to work on next"): the
-// work is done and nothing is pending, so it is an offer too. Asking to pick among listed things
-// ("다음 중 …") is not this.
-const NEXT_TASK_CLOSER = /다음(에|으로)?\s+((진행|작업|처리)?할\s+)?(작업|일|프로그램|과제|요청|지시|주제)[이가을를은는도]?\s+([가-힣]+\s+)?(알려|정해|말씀해)\s*주|다음\s+(작업|일|프로그램|과제)[이가]\s+(정해지|생기)면|\b(let me know|tell me) what\b[^.?]*\bnext\b/i
+// work is done and nothing is pending, so it is an offer too, also as "다음에는 무엇을 진행할지 말씀해 주세요"
+// with candidates named after it. Asking to pick among listed things ("다음 중 …") is not this.
+const NEXT_TASK_CLOSER = /다음(에|으로)?\s+((진행|작업|처리)?할\s+)?(작업|일|프로그램|과제|요청|지시|주제)[이가을를은는도]?\s+([가-힣]+\s+)?(알려|정해|말씀해)\s*주|다음(에|으로)?는?\s+(무엇을|무얼|뭘|뭐를)\s*(할지|진행할지|하면\s*(될지|좋을지))\s*(알려|정해|말씀해)\s*주|다음\s+(작업|일|프로그램|과제)[이가]\s+(정해지|생기)면|\b(let me know|tell me) what\b[^.?]*\bnext\b/i
 
 // A request that only applies if a problem comes back or a guess turns out wrong ("시간 초과가 또
 // 생기면 알려 주세요", "모바일을 두고 하신 말씀인 거라면 말씀해 주세요"): nothing is pending now, so

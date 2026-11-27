@@ -240,6 +240,27 @@ test('a stalled turn can announce its step with a plain present-tense verb', () 
   assert.equal(detectStall('저장할 때마다 먼저 형식을 맞춥니다.'), null)
 })
 
+// Detection round 2026-11-27: causes found in the labeled turns, with synthetic text.
+test('a plain "말해 주세요" asks like "말씀해 주세요"', () => {
+  assert.equal(detectQuestion('자막 파일을 새로 뽑았고, 업로드는 아직 하지 않았습니다.\n재생해 보고 싱크가 맞으면 말해 주세요.'), '재생해 보고 싱크가 맞으면 말해 주세요.')
+  // An optional follow-up stays an offer in the plain form too.
+  assert.equal(detectQuestion('자막 파일을 새로 뽑았습니다.\n다른 언어도 필요하면 말해 주세요.'), null)
+})
+
+test('a check handed to the person with "봐 주세요" is a pending question', () => {
+  assert.equal(detectQuestion('안내 방송 음량을 낮췄습니다.\n스피커로는 제가 들을 수 없으니 현장에서 한 번 들어 봐 주세요.'), '스피커로는 제가 들을 수 없으니 현장에서 한 번 들어 봐 주세요.')
+  assert.equal(detectQuestion('달력 칸 간격을 넓혔습니다. 태블릿에서 줄이 넘치지 않는지 봐 주세요.\n변경 파일은 calendar.css 하나입니다.'), '달력 칸 간격을 넓혔습니다. 태블릿에서 줄이 넘치지 않는지 봐 주세요.')
+  // A report of what the agent itself looked at asks nothing.
+  assert.equal(detectQuestion('태블릿 화면도 봐 두었습니다. 줄이 넘치지 않습니다.'), null)
+})
+
+test('"what should I do next" with candidates named is an offer too', () => {
+  assert.equal(detectQuestion('백업 점검을 마쳤습니다. 다음에는 무엇을 진행할지 알려 주세요. 후보는 로그 정리와 인증서 갱신입니다.'), null)
+  assert.equal(detectQuestion('백업 점검을 마쳤습니다.\n다음으로 뭘 진행할지 말씀해 주세요.'), null)
+  // Something specific left to settle is still an ask.
+  assert.equal(detectQuestion('백업 점검을 마쳤습니다.\n다음 점검에서 무엇을 뺄지 알려 주세요.'), '다음 점검에서 무엇을 뺄지 알려 주세요.')
+})
+
 // Seen live: a background shell kept the session "working" (monitoring) after the agent's turn
 // ended with a question, so the board showed it as running instead of "Needs you".
 test('a finished turn with a background shell still running counts as done', () => {
