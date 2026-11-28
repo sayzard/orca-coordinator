@@ -110,11 +110,20 @@ function lastLine(text) {
   return (text.split('\n').filter((l) => l.trim()).pop() || '').replace(/\*\*/g, '').trim().slice(0, 400)
 }
 
-/** Quick-reply buttons: short labels, full replies, at most MAX_OPTIONS. */
+// A button must not speak for something only the person can do ("인증 명령을 실행했습니다. 계속해
+// 주세요", "I ran it, continue") or leave the message for the person to finish ("계정명은
+// 아래와 같습니다:"). The model writes such buttons now and then, against its instructions.
+const SPEAKS_FOR_THE_PERSON =
+  /(실행|입력|확인|설치|접속|재시작|재부팅|로그인|교체|승인|저장|설정|적용|종료|테스트|시험)[을를]?\s*(완료|(다\s*)?(했|하였|마쳤)습니다|했어요|해\s*(봤|보았)(습니다|어요))|(해|써|들어|열어|눌러)\s*(봤|보았)(습니다|어요)|(눌렀|넣었|바꿨|켰|껐|열었|붙였|붙여\s*넣었|꽂았)(습니다|어요)|\bI(['’]ve| have)? (just |already )?(ran|run|entered|typed|pasted|installed|restarted|rebooted|plugged|logged in|checked|confirmed|verified|tested|tried)\b|[:：]\s*$/i
+
+/**
+ * Quick-reply buttons: short labels, full replies, at most MAX_OPTIONS. Buttons that claim the
+ * person already did something, or that end where the person would have to type, are dropped.
+ */
 export function cleanOptions(list) {
   return (Array.isArray(list) ? list : [])
     .map((o) => ({ label: String(o?.label || '').trim().slice(0, 24), reply: String(o?.reply || '').trim().slice(0, 300) }))
-    .filter((o) => o.label && o.reply)
+    .filter((o) => o.label && o.reply && !SPEAKS_FOR_THE_PERSON.test(o.reply))
     .slice(0, MAX_OPTIONS)
 }
 
