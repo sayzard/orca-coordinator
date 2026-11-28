@@ -261,6 +261,21 @@ test('"what should I do next" with candidates named is an offer too', () => {
   assert.equal(detectQuestion('백업 점검을 마쳤습니다.\n다음 점검에서 무엇을 뺄지 알려 주세요.'), '다음 점검에서 무엇을 뺄지 알려 주세요.')
 })
 
+test('quoted text in inline code is not the agent asking', () => {
+  // A UI string or a label the reply quotes can contain words that mark a decision.
+  assert.equal(detectQuestion('배지 뜻을 정리했습니다.\n- 노란 배지 (`!`): `결제 승인 필요 — 주문마다 확인 창 표시`\n- 회색 배지: `읽기 전용`'), null)
+  assert.equal(detectQuestion('버튼 문구를 `계속할까요?`에서 `다음`으로 줄였고, 화면 시험은 통과했습니다.'), null)
+  // The agent's own request around the code still counts.
+  assert.equal(detectQuestion('토큰이 만료됐습니다.\n`.env`의 `API_TOKEN` 값을 새로 넣어 주세요.'), '`.env`의 `API_TOKEN` 값을 새로 넣어 주세요.')
+})
+
+test('a command the person has to run, named in inline code, is a pending question', () => {
+  assert.equal(detectQuestion('재시작 준비를 마쳤습니다.\n`빌드 서버` 탭으로 돌아가 `sudo -v` 해 주세요.'), '`빌드 서버` 탭으로 돌아가 `sudo -v` 해 주세요.')
+  assert.equal(detectQuestion('권한이 없어 여기서는 실행하지 못했습니다. 터미널에서 `gh auth login`을 한 번 해 주시면 이어서 올리겠습니다.'), '권한이 없어 여기서는 실행하지 못했습니다. 터미널에서 `gh auth login`을 한 번 해 주시면 이어서 올리겠습니다.')
+  // A report of what the agent ran asks nothing.
+  assert.equal(detectQuestion('`npm test`를 다시 해 보았고 모두 통과했습니다.'), null)
+})
+
 // Seen live: a background shell kept the session "working" (monitoring) after the agent's turn
 // ended with a question, so the board showed it as running instead of "Needs you".
 test('a finished turn with a background shell still running counts as done', () => {

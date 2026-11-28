@@ -87,6 +87,9 @@ All notable changes to this project are documented here. The format follows
 - The rules find a check handed to the person in plain words ("태블릿에서 한 번 봐 주세요",
   "…맞으면 말해 주세요"), and keep "다음에는 무엇을 진행할지 알려 주세요" with candidates named
   after it out of "Needs you", like the other next-task closers.
+- The rules no longer read quoted text in inline code as the agent asking (a UI string such as
+  `승인 필요` in a list of badge meanings), and they find a command the person has to run when it
+  is named in inline code ("서버 탭에서 `sudo -v` 해 주세요").
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.
