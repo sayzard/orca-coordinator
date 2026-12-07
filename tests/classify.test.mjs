@@ -116,6 +116,17 @@ test('quick-reply buttons are short, capped at four and need both a label and a 
   assert.ok(!r.options.some((o) => !o.label))
 })
 
+test('buttons that speak for the person or leave the message unfinished are dropped', () => {
+  const options = (list) => parseClassification(JSON.stringify({ label: 'decision', question: 'q', options: list })).options.map((o) => o.label)
+  // Only the person can run the command, try the build or name the bucket.
+  assert.deepEqual(options([{ label: '실행 완료', reply: '백업 서버에서 인증 명령을 실행했습니다. 계속해 주세요.' }, { label: '아직', reply: '아직 못 했습니다.' }]), ['아직'])
+  assert.deepEqual(options([{ label: '올리기', reply: '새 빌드를 써 봤습니다. 괜찮으니 올려 주세요.' }, { label: '보류', reply: '아직 올리지 마세요.' }]), ['보류'])
+  assert.deepEqual(options([{ label: '서울 리전', reply: '서울 리전으로 해 주세요. 버킷 이름은 아래와 같습니다:' }]), [])
+  assert.deepEqual(options([{ label: 'Done', reply: "I ran the migration, please continue." }, { label: 'Skip it', reply: 'Skip the migration.' }]), ['Skip it'])
+  // Answers to what the agent asked stay.
+  assert.deepEqual(options([{ label: '배포', reply: '네, 지금 배포해 주세요.' }, { label: 'A안', reply: 'A안으로 결정했습니다. 진행해 주세요.' }, { label: 'Push', reply: 'Yes, push it to main.' }]), ['배포', 'A안', 'Push'])
+})
+
 test('Jev candidates: the options a reply lists, then yes / as recommended / no in its language', () => {
   const ko = candidateReplies('두 가지 안이 있습니다.\n1. 카메라를 140mm로 변경\n2. 조명만 조정\n어느 쪽으로 할까요?')
   assert.deepEqual(ko.slice(0, 2).map((c) => c.reply), ['1번으로 진행해 주세요.', '2번으로 진행해 주세요.'])

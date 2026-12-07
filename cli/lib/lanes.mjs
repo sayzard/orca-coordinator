@@ -18,6 +18,8 @@ const QUESTION_PATTERNS = [
   /라고\s*(해|말씀해|입력해)\s*주(세요|십시오)/,
   // A check the agent hands to the person, said plainly: '태블릿에서 한 번 봐 주세요', '현장에서 한 번 들어 봐 주세요'.
   /봐\s*주(세요|십시오|시겠어요)/,
+  // A command the person has to run, named in inline code: '서버 23에서 `sudo -v` 해 주세요'.
+  /`…`\s*[을를]?\s*((다시|한\s*번|먼저)\s*)?(해|쳐|돌려)\s*주(세요|시면|십시오)/,
   // A next step that waits for the person's approval of the result: '괜찮으시면 인쇄용 파일로 넘어가겠습니다'.
   /(괜찮|좋)으시?면\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
   /\b(shall i|should i|would you like|do you want|please confirm|let me know|tell me (which|whether|if)|which (one|option|would you)|can you confirm|okay to proceed|your call|up to you)\b/i
@@ -49,13 +51,16 @@ const IF_IT_HAPPENS = /((다시|또|같은|문제|오류|에러|이상)[^.?!]{0,
 // but not one the agent goes on to answer itself ("왜 실패했을까요? 캐시 키 때문입니다.").
 const KOREAN_QUESTION = /[가-힣](까요|나요|가요)\?/
 const SELF_ANSWERED = /^[\s\-*\d.)]*(왜|어째서)\s/
+const INLINE_CODE = /`[^`\n]*`/g
 
 function asksThePerson(line) {
   // A question mark at the end of the line counts as written; the other patterns skip offers.
   if (/\?\s*$/.test(line)) return true
-  // Emphasis marks would hide sentence ends ("**…알려 주세요.** 필요하시면 …").
+  // Emphasis marks would hide sentence ends ("**…알려 주세요.** 필요하시면 …"). Inline code is
+  // quoted text (a command, a button label, a UI string such as `승인 필요`), not the agent's words.
   const sentences = line
     .replace(/\*\*/g, '')
+    .replace(INLINE_CODE, '`…`')
     .split(/(?<=[.!?])\s+/)
     .filter((sentence) => !OFFER_SENTENCE.test(sentence) && !NEXT_TASK_CLOSER.test(sentence) && !IF_IT_HAPPENS.test(sentence))
   if (sentences.some((sentence) => KOREAN_QUESTION.test(sentence) && !SELF_ANSWERED.test(sentence))) return true
