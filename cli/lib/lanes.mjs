@@ -176,7 +176,8 @@ function lastLine(text) {
 
 function laneFor(agent, attention) {
   if (attention) return 'human'
-  if (agent.state === 'working') return 'running'
+  // The turn ended but a background job runs on and will wake the agent: it is still working.
+  if (agent.state === 'working' || agent.background) return 'running'
   if (agent.state === 'done') return agent.activity?.unread ? 'review' : 'idle'
   return 'unknown'
 }
@@ -215,7 +216,9 @@ export function resumedAfterWait(agent) {
 /**
  * Orca keeps a session `working` ("monitoring") while a background shell runs, even after the
  * agent's turn has ended; `mainAgent.state` says whether the agent itself is done or waiting.
- * A session with a working subagent stays running: the main agent resumes when it reports back.
+ * The finished turn is read and judged like any other (a question in it needs the person), and
+ * `background` keeps the session in the running lane otherwise. A session with a working
+ * subagent stays `working`: the main agent resumes when it reports back.
  */
 export function effectiveAgent(agent) {
   if (resumedAfterWait(agent)) return { ...agent, state: 'working', agentWait: null, stateStartedAt: agent.programStatus.observedAt }

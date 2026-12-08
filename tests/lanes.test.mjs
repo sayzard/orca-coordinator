@@ -252,11 +252,18 @@ test('a finished turn with a working subagent stays running', () => {
   let s = byId(deriveSessions(clone))['sess-working']
   assert.equal(s.lane, 'running')
   assert.equal(s.background, false)
-  // Once the subagent is done, the finished turn counts again (unread output: to review).
+  // Once the subagent is done, the finished turn is read again; Orca still reports the session as
+  // working, so a background job runs on and the session stays running.
   a.subagents[0].state = 'done'
   s = byId(deriveSessions(clone))['sess-working']
-  assert.equal(s.lane, a.activity?.unread ? 'review' : 'idle')
+  assert.equal(s.lane, 'running')
+  assert.equal(s.state, 'done')
   assert.equal(s.background, true)
+  // When nothing runs any more Orca reports the session as done (unread output: to review).
+  a.state = 'done'
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, a.activity?.unread ? 'review' : 'idle')
+  assert.equal(s.background, false)
 })
 
 // Seen live: newer Orca builds list the subagent under `children` with kind `agent`.
@@ -273,7 +280,66 @@ test('a working subagent reported under children keeps the session running', () 
   assert.equal(s.lane, 'running')
   a.children[0].state = 'done'
   s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.background, true)
+  a.state = 'done'
+  s = byId(deriveSessions(clone))['sess-working']
   assert.notEqual(s.lane, 'running')
+})
+
+// Reported by the person: a turn ended with "the tests are still running; a background task will
+// wake me when they finish" and the board put the session under Idle. The agent is still at work.
+test('a finished turn with a background job and no question stays running', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  Object.assign(a, {
+    state: 'working',
+    stateStartedAt: 1795426800000,
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: 1795435535871 },
+    workingMode: 'monitoring',
+    programStatus: null,
+    children: [],
+    activity: { ...(a.activity || {}), unread: true },
+    lastAssistantMessage: 'The full test run is still going. A background task will wake me when it finishes, and I will report the result then.'
+  })
+  let s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.attention, null)
+  assert.equal(s.background, true)
+  // The finished turn is still read: its key and state are the main agent's.
+  assert.equal(s.state, 'done')
+  assert.equal(turnKey(a), 'done:1795435535871')
+  // The same in Korean, and with the classifier calling it a report.
+  a.lastAssistantMessage = '전체 테스트가 아직 돌고 있습니다. 끝나면 백그라운드 작업이 알려 주니 그때 결과를 정리하겠습니다.'
+  a.turnClass = { label: 'none', question: '', options: [] }
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.attention, null)
+})
+
+test('a question at the end of a turn with a background job still needs the person', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  Object.assign(a, {
+    state: 'working',
+    mainAgent: { state: 'done', stateStartedAt: 1795435535871 },
+    children: [],
+    lastAssistantMessage: 'The dev server is running in the background.\nShould I deploy to staging or production?'
+  })
+  let s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.attention.text, 'Should I deploy to staging or production?')
+  // A decision from the classifier wins the same way.
+  a.lastAssistantMessage = 'The dev server is running in the background. Pick the region and I will deploy.'
+  a.turnClass = { label: 'decision', question: 'Which region should I deploy to?', options: [] }
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.attention.text, 'Which region should I deploy to?')
+  // The main agent waiting (a question asked through the hook) is attention as well.
+  delete a.turnClass
+  a.mainAgent = { state: 'waiting', stateStartedAt: 1795435535871 }
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.background, true)
 })
 
 // Reported by the person: a turn ended with a plan and "I'll go in this order, starting with

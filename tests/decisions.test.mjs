@@ -107,6 +107,9 @@ test('a handled session leaves the Needs you lane until it moves on', () => {
   assert.equal(settled.find((s) => s.sessionId === 'sess-menu').lane, 'human')
   const later = settleHandled(moved('sess-chat', { fingerprint: 'new-turn' }))
   assert.equal(later.find((s) => s.sessionId === 'sess-chat').lane, 'human')
+  // A background job still runs in that session: once its card is handled, it is running.
+  const background = settleHandled(moved('sess-chat', { background: true }))
+  assert.equal(background.find((s) => s.sessionId === 'sess-chat').lane, 'running')
 })
 
 test('closing a coordinator card keeps the auto card for that state from coming back', () => {

@@ -161,6 +161,7 @@ A turn that stops right after announcing its next step ("I'll go in this order a
 step 2 now") also needs you: nothing happens until you say "go ahead". A narrow rule catches it,
 also when the classifier calls the turn a report or is off; the card asks whether to proceed and has a one-tap go-ahead. A session whose background job or
 subagent is still running is left alone, as is a reply that says it resumes when a job reports.
+Such a session shows as running until the job ends, unless its turn ended with a question.
 
 The Jev key is entered in the Settings tab and kept in Orca's encrypted plugin secrets (the OS
 keychain), never in the coordinator's files; the board passes it to `coord` as
