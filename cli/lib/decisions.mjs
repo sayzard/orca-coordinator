@@ -9,6 +9,7 @@ import { orca } from './orca.mjs'
 import { sendAsBoard } from './board.mjs'
 import { requireCoordinator } from './data.mjs'
 import { recordCardOutcome } from './signals.mjs'
+import { backgroundRunning } from './lanes.mjs'
 
 const EMPTY = { version: 1, decisions: [], suppressed: [] }
 const PRIORITY_RANK = { now: 0, menu: 1, permission: 1, reply: 1, today: 2, week: 3, undated: 5 }
@@ -58,11 +59,11 @@ function handledKeys(store) {
  * A session whose card was answered or dismissed in its current state no longer needs the
  * person: it leaves the "Needs you" lane until the session moves on (a new fingerprint).
  */
-export function settleHandled(sessions, store = readDecisions()) {
+export function settleHandled(sessions, store = readDecisions(), now = Date.now()) {
   const handled = handledKeys(store)
   return sessions.map((s) => {
     if (s.lane !== 'human' || !handled.has(`${s.sessionId}:${s.fingerprint}`)) return s
-    return { ...s, attention: null, handled: true, lane: s.background ? 'running' : s.state === 'done' && s.unread ? 'review' : 'idle' }
+    return { ...s, attention: null, handled: true, lane: backgroundRunning(s, now) ? 'running' : s.state === 'done' && s.unread ? 'review' : 'idle' }
   })
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deriveSessions, detectQuestion, detectStall, groupByProject, fingerprint, applyFinalReplies, turnKey } from '../cli/lib/lanes.mjs'
+import { deriveSessions, detectQuestion, detectStall, groupByProject, fingerprint, applyFinalReplies, turnKey, BACKGROUND_RUNNING_MS } from '../cli/lib/lanes.mjs'
 import { autoCardFor } from '../cli/lib/decisions.mjs'
 
 const ps = JSON.parse(readFileSync(new URL('./fixtures/worktree-ps.json', import.meta.url), 'utf8'))
@@ -255,7 +255,7 @@ test('a finished turn with a working subagent stays running', () => {
   // Once the subagent is done, the finished turn is read again; Orca still reports the session as
   // working, so a background job runs on and the session stays running.
   a.subagents[0].state = 'done'
-  s = byId(deriveSessions(clone))['sess-working']
+  s = byId(deriveSessions(clone, { now: 1795436202351 + 60_000 }))['sess-working']
   assert.equal(s.lane, 'running')
   assert.equal(s.state, 'done')
   assert.equal(s.background, true)
@@ -301,7 +301,8 @@ test('a finished turn with a background job and no question stays running', () =
     activity: { ...(a.activity || {}), unread: true },
     lastAssistantMessage: 'The full test run is still going. A background task will wake me when it finishes, and I will report the result then.'
   })
-  let s = byId(deriveSessions(clone))['sess-working']
+  const now = 1795435535871 + 60_000
+  let s = byId(deriveSessions(clone, { now }))['sess-working']
   assert.equal(s.lane, 'running')
   assert.equal(s.attention, null)
   assert.equal(s.background, true)
@@ -311,9 +312,42 @@ test('a finished turn with a background job and no question stays running', () =
   // The same in Korean, and with the classifier calling it a report.
   a.lastAssistantMessage = '전체 테스트가 아직 돌고 있습니다. 끝나면 백그라운드 작업이 알려 주니 그때 결과를 정리하겠습니다.'
   a.turnClass = { label: 'none', question: '', options: [] }
-  s = byId(deriveSessions(clone))['sess-working']
+  s = byId(deriveSessions(clone, { now }))['sess-working']
   assert.equal(s.lane, 'running')
   assert.equal(s.attention, null)
+})
+
+// Decided by the person: a background job still going 6 hours after the turn ended is taken for
+// one that never ends (seen live: a codex session "monitoring" for days after its deploy report),
+// so the session goes back to To review / Idle. The age counts from mainAgent.stateStartedAt.
+test('a background job running 6 hours after the turn ended no longer keeps the session running', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  const ended = 1795435535871
+  Object.assign(a, {
+    state: 'working',
+    stateStartedAt: ended - 3_600_000,
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: ended },
+    workingMode: 'monitoring',
+    children: [],
+    activity: { ...(a.activity || {}), unread: true },
+    lastAssistantMessage: 'Deployed to production. The dev server keeps running in the background.'
+  })
+  const at = (ms) => byId(deriveSessions(clone, { now: ended + ms }))['sess-working']
+  assert.equal(BACKGROUND_RUNNING_MS, 6 * 60 * 60 * 1000)
+  assert.equal(at(BACKGROUND_RUNNING_MS - 1).lane, 'running')
+  let s = at(BACKGROUND_RUNNING_MS)
+  assert.equal(s.lane, 'review')
+  assert.equal(s.background, true)
+  a.activity.unread = false
+  assert.equal(at(BACKGROUND_RUNNING_MS + 1).lane, 'idle')
+  // A question in that turn still needs the person, however old.
+  a.lastAssistantMessage = 'Deployed to staging; the dev server is still up.\nShould I promote it to production?'
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'human')
+  // A working subagent is not a background job: the session stays running.
+  a.lastAssistantMessage = 'The review is with a subagent; I will apply it when it reports.'
+  a.children = [{ id: 'c1', kind: 'agent', state: 'working', membership: 'live' }]
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'running')
 })
 
 test('a question at the end of a turn with a background job still needs the person', () => {

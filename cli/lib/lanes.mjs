@@ -174,10 +174,25 @@ function lastLine(text) {
   return (text.split('\n').filter((l) => l.trim()).pop() || '').trim().slice(0, 400)
 }
 
-function laneFor(agent, attention) {
+/**
+ * A background job past this age since the turn ended is taken for one that never ends (a dev
+ * server, a watcher): the session goes back to Idle / To review instead of Running for good.
+ */
+export const BACKGROUND_RUNNING_MS = 6 * 60 * 60 * 1000
+
+/**
+ * Whether a session (an effective agent or a board row) counts as running because of a background
+ * job: its turn ended (`stateStartedAt`, which is `mainAgent.stateStartedAt`) less than
+ * BACKGROUND_RUNNING_MS ago. Without a start time the age is unknown and the job counts.
+ */
+export function backgroundRunning(s, now = Date.now()) {
+  return Boolean(s?.background) && (!s.stateStartedAt || now - s.stateStartedAt < BACKGROUND_RUNNING_MS)
+}
+
+function laneFor(agent, attention, now) {
   if (attention) return 'human'
   // The turn ended but a background job runs on and will wake the agent: it is still working.
-  if (agent.state === 'working' || agent.background) return 'running'
+  if (agent.state === 'working' || backgroundRunning(agent, now)) return 'running'
   if (agent.state === 'done') return agent.activity?.unread ? 'review' : 'idle'
   return 'unknown'
 }
@@ -217,7 +232,7 @@ export function resumedAfterWait(agent) {
  * Orca keeps a session `working` ("monitoring") while a background shell runs, even after the
  * agent's turn has ended; `mainAgent.state` says whether the agent itself is done or waiting.
  * The finished turn is read and judged like any other (a question in it needs the person), and
- * `background` keeps the session in the running lane otherwise. A session with a working
+ * `background` keeps the session in the running lane otherwise, for BACKGROUND_RUNNING_MS. A session with a working
  * subagent stays `working`: the main agent resumes when it reports back.
  */
 export function effectiveAgent(agent) {
@@ -282,8 +297,9 @@ function remoteSessionId(env, agent) {
  * @param {object} [opts.agentList] result of `orca agent list --json`
  * @param {string[]} [opts.projects] managed repo ids (empty = all)
  * @param {string[]} [opts.excludeSessions] orcaSessionIds to leave out (the coordinator)
+ * @param {number} [opts.now] current time, for the age of background jobs
  */
-export function deriveSessions(ps, { agentList = null, projects = [], excludeSessions = [] } = {}) {
+export function deriveSessions(ps, { agentList = null, projects = [], excludeSessions = [], now = Date.now() } = {}) {
   const kinds = new Map()
   for (const a of agentList?.agents || []) if (a.orcaSessionId) kinds.set(a.orcaSessionId, a)
   const sessions = []
@@ -334,7 +350,7 @@ export function deriveSessions(ps, { agentList = null, projects = [], excludeSes
         unread: Boolean(agent.activity?.unread),
         updatedAt: agent.updatedAt || ws.lastActivityAt || null,
         attention,
-        lane: laneFor(agent, attention),
+        lane: laneFor(agent, attention, now),
         background: Boolean(agent.background),
         // decision | offer | none from the model, when the turn was classified.
         turnLabel: agent.turnClass?.label || null,

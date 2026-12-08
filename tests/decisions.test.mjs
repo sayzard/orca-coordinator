@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 process.env.COORD_HOME = mkdtempSync(join(tmpdir(), 'coord-test-'))
 process.env.COORD_ORCA_BIN = fileURLToPath(new URL('./fixtures/fake-orca.sh', import.meta.url))
 
-const { deriveSessions } = await import('../cli/lib/lanes.mjs')
+const { deriveSessions, BACKGROUND_RUNNING_MS } = await import('../cli/lib/lanes.mjs')
 const { addDecision, boardCards, guard, prepareTerminalAnswer, markDelivered, dismissDecision, readDecisions, formatAnswer, settleHandled } = await import('../cli/lib/decisions.mjs')
 
 const ps = JSON.parse(readFileSync(new URL('./fixtures/worktree-ps.json', import.meta.url), 'utf8'))
@@ -107,9 +107,13 @@ test('a handled session leaves the Needs you lane until it moves on', () => {
   assert.equal(settled.find((s) => s.sessionId === 'sess-menu').lane, 'human')
   const later = settleHandled(moved('sess-chat', { fingerprint: 'new-turn' }))
   assert.equal(later.find((s) => s.sessionId === 'sess-chat').lane, 'human')
-  // A background job still runs in that session: once its card is handled, it is running.
-  const background = settleHandled(moved('sess-chat', { background: true }))
-  assert.equal(background.find((s) => s.sessionId === 'sess-chat').lane, 'running')
+  // A background job still runs in that session: once its card is handled, it is running, until
+  // the job has gone on for 6 hours after the turn ended.
+  const ended = sessions.find((s) => s.sessionId === 'sess-chat').stateStartedAt
+  const background = moved('sess-chat', { background: true })
+  const laneAt = (ms) => settleHandled(background, readDecisions(), ended + ms).find((s) => s.sessionId === 'sess-chat').lane
+  assert.equal(laneAt(60_000), 'running')
+  assert.ok(['review', 'idle'].includes(laneAt(BACKGROUND_RUNNING_MS)))
 })
 
 test('closing a coordinator card keeps the auto card for that state from coming back', () => {

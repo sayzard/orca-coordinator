@@ -54,7 +54,9 @@ All notable changes to this project are documented here. The format follows
 - A session whose agent ended its turn while a background job (tests, a build) runs on now shows
   as running instead of idle or to review; the job wakes the agent when it finishes. A question or
   decision at the end of such a turn still goes to "Needs you"; once that card is answered or
-  dismissed, the session shows as running.
+  dismissed, the session shows as running. A job still going 6 hours after the turn ended
+  (`mainAgent.stateStartedAt`) is taken for one that never ends, such as a dev server, and the
+  session goes back to idle or to review.
 - A plan or permission approved in the terminal no longer stays under "Needs you". Orca keeps the
   hook's wait until the agent's next hook, sometimes for minutes, while the terminal already shows
   it working; a `working` program status seen more than 5 s after the wait began now counts as
