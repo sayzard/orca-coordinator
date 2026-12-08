@@ -116,14 +116,20 @@ function lastLine(text) {
 const SPEAKS_FOR_THE_PERSON =
   /(실행|입력|확인|설치|접속|재시작|재부팅|로그인|교체|승인|저장|설정|적용|종료|테스트|시험)[을를]?\s*(완료|(다\s*)?(했|하였|마쳤)습니다|했어요|해\s*(봤|보았)(습니다|어요))|(해|써|들어|열어|눌러)\s*(봤|보았)(습니다|어요)|(눌렀|넣었|바꿨|켰|껐|열었|붙였|붙여\s*넣었|꽂았)(습니다|어요)|\bI(['’]ve| have)? (just |already )?(ran|run|entered|typed|pasted|installed|restarted|rebooted|plugged|logged in|checked|confirmed|verified|tested|tried)\b|[:：]\s*$/i
 
+// A button that only promises what the person would then have to type ("고칠 곳을 먼저 알려
+// 드리겠습니다", "아래 내용을 참고해 주세요") settles nothing either. A plain "not yet" does
+// ("내일 들어 보고 알려 드리겠습니다"): it says when, not what.
+const PROMISES_MORE_TYPING = /([을를]|는지)\s*((먼저|자세히|바로|직접|따로)\s*)*(알려|설명해?|말씀해?|적어|보내)\s*드(릴게요|리겠습니다)|아래\s*(내용|와\s*같)/
+
 /**
  * Quick-reply buttons: short labels, full replies, at most MAX_OPTIONS. Buttons that claim the
- * person already did something, or that end where the person would have to type, are dropped.
+ * person already did something, that end where the person would have to type, or that only
+ * promise more typing are dropped.
  */
 export function cleanOptions(list) {
   return (Array.isArray(list) ? list : [])
     .map((o) => ({ label: String(o?.label || '').trim().slice(0, 24), reply: String(o?.reply || '').trim().slice(0, 300) }))
-    .filter((o) => o.label && o.reply && !SPEAKS_FOR_THE_PERSON.test(o.reply))
+    .filter((o) => o.label && o.reply && !SPEAKS_FOR_THE_PERSON.test(o.reply) && !PROMISES_MORE_TYPING.test(o.reply))
     .slice(0, MAX_OPTIONS)
 }
 
