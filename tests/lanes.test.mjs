@@ -278,6 +278,40 @@ test('a command the person has to run, named in inline code, is a pending questi
 
 // Seen live: a background shell kept the session "working" (monitoring) after the agent's turn
 // ended with a question, so the board showed it as running instead of "Needs you".
+test('a next step that waits for the person to try the result and say it is fine is a pending question', () => {
+  const line = '들어 보시고 좋다고 하시면 다음 곡으로 넘어가겠습니다.'
+  assert.equal(detectQuestion(`녹음 파일 두 개를 만들었습니다.\n${line}`), line)
+  const said = '시식해 보시고 괜찮다고 말씀하시면 나머지 스무 개도 굽겠습니다.'
+  assert.equal(detectQuestion(`견본 쿠키를 구웠습니다.\n${said}`), said)
+  // A description of how something behaves is a report.
+  assert.equal(detectQuestion('검수자가 좋다고 하시면 상태가 자동으로 바뀝니다.'), null)
+})
+
+test('a choice the next step waits for is a pending question', () => {
+  const line = '좌석을 고르시고 결제까지 마치시면 일정표를 만들겠습니다.'
+  assert.equal(detectQuestion(`좌석 배치안 두 가지를 그렸습니다.\n${line}`), line)
+  assert.equal(detectQuestion('손님이 좌석을 고르시고 결제하시면 일정표가 자동으로 만들어집니다.'), null)
+})
+
+test('a request that only applies if the agent guessed wrong is an offer', () => {
+  assert.equal(detectQuestion('표는 docs/table.md에 있습니다.\n찾으시던 자료가 이 표가 아니었다면 어느 달 자료인지 알려 주세요.'), null)
+  assert.equal(detectQuestion('견본은 3번 색으로 뽑았습니다.\n주문하신 색이 이 견본과 달랐다면(더 어둡거나 붉은 쪽), 번호를 알려 주세요.'), null)
+  assert.equal(detectQuestion('혹시 보신 것이 다른 화면이었다면 메뉴 이름을 말씀해 주세요.'), null)
+  // The agent waits here: the person has to say when it is done.
+  assert.ok(detectQuestion('재부팅이 끝났다면 알려 주세요.'))
+  assert.ok(detectQuestion('다른 서버에서 재부팅이 끝났다면 알려 주세요.'))
+})
+
+test('a step announced right after an offer belongs to the offer, not a stalled turn', () => {
+  const step = '다만 먼저 열 이름부터 정리하겠습니다.'
+  assert.equal(detectStall(`보고서를 저장했습니다. ${step}`), step)
+  const reply = `요약은 docs/summary.md에 있습니다.\n표로도 받고 싶으시면 말씀해 주세요. ${step}`
+  assert.equal(detectStall(reply), null)
+  assert.equal(detectQuestion(reply), null)
+  assert.equal(detectStall(`Let me know if you want the chart as well. I'll start with the axis labels now.`), null)
+  assert.ok(detectStall(`The summary is saved. I'll start with the axis labels now.`))
+})
+
 test('a finished turn with a background shell still running counts as done', () => {
   const clone = structuredClone(ps)
   const a = clone.worktrees[1].agents[0]
