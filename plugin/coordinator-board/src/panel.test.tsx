@@ -52,6 +52,17 @@ test('an option fills the reply and Send sends it with the card fingerprint', as
   assert.equal(p.find({ testId: `note:${coordinatorCard.id}` })?.text, 'Typed into the session; it started working.')
 })
 
+// Seen live: a released worker's card opened its empty workspace, and Orca opened a new, unrelated tab.
+test('Open session shows only for a card whose session is live', async () => {
+  const card = status.decisions.find((d: any) => d.target?.sessionId)
+  const orphan = { ...card, id: 'dec_orphan', sessionId: 'dispatch:ctx_gone', target: { project: 'p', workspace: 'w', title: 'worker ctx_gone', kind: 'chat', path: '/tmp/w', workspaceSelector: 'path:/tmp/w' } }
+  const snapshot = { ok: true, status: { ...status, decisions: [...status.decisions, orphan] }, at: 1 }
+  const { h } = host({ 'board.snapshot': () => snapshot })
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  assert.ok(p.find({ testId: `open:${card.id}` }))
+  assert.equal(p.find({ testId: 'open:dec_orphan' }), null)
+})
+
 test('a refused send shows the reason for its code', async () => {
   const { h } = host({ 'decision.send': () => ({ ok: false, code: 'stale', message: 'stale: the session moved on' }) })
   const p = await mount(panel, { host: h, locale: 'en-US' })
@@ -78,6 +89,30 @@ test('the progress tab lists sessions by project', async () => {
   assert.ok(p.find({ label: 'alpha' }), p.summary().join(' | '))
   assert.ok(p.find({ label: 'beta' }))
   assert.equal(p.find({ label: 'Follow-up' }), null)
+})
+
+// Seen live: a folded project's "Running 1" read like "Idle 1"; the summary now carries the lane styling.
+test('a project header shows its lane counts as separate styled words and folds', async () => {
+  const { h } = host()
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  await p.select({ label: 'Board' }, 'progress')
+  assert.ok(p.find({ text: '· Running 1' }), p.summary().join(' | '))
+  assert.ok(p.find({ text: 'Needs you 1' }))
+  // beta needs attention, so it starts open; folding it hides its rows but keeps the summary.
+  assert.ok(p.find({ label: 'beta', type: 'List' }))
+  await p.press({ label: 'beta', type: 'IconButton' })
+  assert.equal(p.find({ label: 'beta', type: 'List' }), null)
+  assert.ok(p.find({ text: '· Running 1' }))
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
+})
+
+test('the header count of running sessions carries the Running styling', async () => {
+  const { h } = host()
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  const el = p.find({ text: `Running ${status.counts.running}` }) as any
+  assert.ok(el, p.summary().join(' | '))
+  assert.deepEqual({ weight: el.props.weight, tone: el.props.tone }, status.counts.running > 0 ? { weight: 'semibold', tone: 'success' } : { weight: 'regular', tone: undefined })
 })
 
 test('the kanban tab shows only the non-empty columns, in board order', async () => {
@@ -107,6 +142,53 @@ test('pressing a kanban card opens its session', async () => {
   await p.press({ testId: 's:sess-working' })
   const open = sent.find((s) => s.name === 'session.open')?.input as { kind: string; handle: string }
   assert.deepEqual({ kind: open.kind, handle: open.handle }, { kind: 'terminal', handle: 'term_w-0004' })
+  // Opening is its own answer: no "Opened the session." line stays under the row.
+  assert.equal(p.find({ text: 'Opened the session.' }), null)
+})
+
+// Asked by the person: a session on a paired Orca server did nothing when pressed.
+test('a remote session row says to open it from the sidebar when the board cannot', async () => {
+  const remote = { sessionId: 'remote:env-gpu:pane-1', kind: 'chat', agent: 'antigravity', title: 'Fix the fare loader', state: 'working', lane: 'running', updatedAt: 1, workspace: 'svc', handle: null, workspaceSelector: 'id:repo-remote::/home/me/svc', path: '/home/me/svc', environment: 'gpu-box', environmentId: 'env-gpu' }
+  const group = { repoId: 'repo-remote', project: 'svc @ gpu-box', counts: { human: 0, running: 1, review: 0, idle: 0, unknown: 0 }, sessions: [remote] }
+  const snapshot = { ok: true, status: { ...status, projects: [...status.projects, group] }, at: 1 }
+  const { h, sent } = host({
+    'board.snapshot': () => snapshot,
+    'session.open': (input: unknown) => {
+      sent.push({ name: 'session.open', input })
+      return { ok: false, code: 'open_remote', message: 'workspace not listed' }
+    }
+  })
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  await p.select({ label: 'Board' }, 'progress')
+  const row = p.findAll({ type: 'ListItem' }).find((e) => e.key?.endsWith('p:remote:env-gpu:pane-1'))
+  assert.ok(row)
+  await p.press(row)
+  const open = sent.find((s) => s.name === 'session.open')?.input as { environment: string }
+  assert.equal(open.environment, 'env-gpu')
+  assert.ok(p.find({ text: /Open it from the Orca sidebar/ }))
+  assert.deepEqual(p.errors, [])
+})
+
+// Asked by the person: follow-up rows for closed sessions could be neither pressed nor removed.
+test('a follow-up row opens a live session and can be cleared; a closed session shows it is gone', async () => {
+  const live = status.history.find((h: any) => h.type === 'decision.answered')
+  const gone = { ...live, at: live.at + 1, sessionId: 'sess-closed-chat', question: 'Run the paid eval?' }
+  const snapshot = { ok: true, status: { ...status, history: [gone, ...status.history] }, at: 1 }
+  const { h, sent } = host({ 'board.snapshot': () => snapshot })
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  await p.select({ label: 'Board' }, 'kanban')
+  const liveKey = `h:${live.at}:${live.sessionId}`
+  const goneKey = `h:${gone.at}:sess-closed-chat`
+  await p.press({ testId: `open:${liveKey}` })
+  assert.ok(sent.some((s) => s.name === 'session.open'))
+  assert.equal(p.find({ testId: `open:${goneKey}` }), null)
+  assert.ok(p.find({ text: /session closed/ }))
+  await p.press({ testId: `hide:${goneKey}` })
+  assert.equal(p.find({ text: 'Run the paid eval?' }), null)
+  await p.press({ testId: `hide:${liveKey}` })
+  assert.equal(p.find({ label: 'Follow-up', type: 'List' }), null)
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
 })
 
 test('kanban columns follow a Korean UI language', async () => {
@@ -186,4 +268,19 @@ test('the panel follows a Korean UI language', async () => {
   assert.match(summary, /세션에서 직접 답해야 합니다/)
   await p.press({ testId: `send:${coordinatorCard.id}` })
   assert.equal(p.find({ testId: `note:${coordinatorCard.id}` })?.text, '세션에 입력했고 작업이 시작됐습니다.')
+})
+
+// Asked by the person: "Running" must stand apart from the muted "Idle" in the progress list.
+test('the lane word of a running session row has weight and color; idle rows stay plain', async () => {
+  const { h } = host()
+  const p = await mount(panel, { host: h, locale: 'ko-KR' })
+  await p.select({ label: '보드' }, 'progress')
+  const running = p.findAll({ type: 'Text', text: '진행 중' })
+  assert.ok(running.length > 0)
+  for (const r of running) assert.deepEqual({ weight: (r as any).props.weight, tone: (r as any).props.tone }, { weight: 'semibold', tone: 'success' })
+  // The rest of the row stays muted, and an idle row keeps its one plain description.
+  assert.ok(p.find({ type: 'Text', text: /^· / }))
+  assert.equal(p.find({ type: 'Text', text: '대기' }), null)
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
 })

@@ -1,13 +1,15 @@
 // "My decisions" cards. Two kinds:
 //   stored   — written by the coordinator (`coord decision add`): question + recommended reply
 //   auto:<id> — computed from live state (a menu, a permission prompt, a question in the last
-//               reply) so the board is useful before any digest runs
+//               reply, a turn that stopped after announcing its next step) so the board is useful
+//               before any digest runs
 // Delivery is guarded: a card is only answered while its session is still where the card saw it.
 import { readJson, updateJson, appendHistory, newId, tempFile } from './store.mjs'
 import { orca } from './orca.mjs'
 import { sendAsBoard } from './board.mjs'
 import { requireCoordinator } from './data.mjs'
 import { recordCardOutcome } from './signals.mjs'
+import { backgroundRunning } from './lanes.mjs'
 
 const EMPTY = { version: 1, decisions: [], suppressed: [] }
 const PRIORITY_RANK = { now: 0, menu: 1, permission: 1, reply: 1, today: 2, week: 3, undated: 5 }
@@ -26,8 +28,8 @@ export function autoCardFor(session) {
     sessionId: session.sessionId,
     question: a.text,
     recommendation: '',
-    reason: a.kind === 'menu' ? 'A menu is open in the session. Pick an option there.' : a.kind === 'permission' ? 'Waiting for a permission decision. Approve or deny it in the session.' : 'The last reply ends with a question. Request a digest for a suggested reply.',
-    reasonKey: a.source === 'model' && a.kind === 'question' ? 'auto.model' : `auto.${a.kind}`,
+    reason: a.kind === 'menu' ? 'A menu is open in the session. Pick an option there.' : a.kind === 'permission' ? 'Waiting for a permission decision. Approve or deny it in the session.' : a.stalled ? 'The turn ended right after announcing its next step. Nothing happens until you say go ahead.' : 'The last reply ends with a question. Request a digest for a suggested reply.',
+    reasonKey: a.stalled ? 'auto.stalled' : a.source === 'model' && a.kind === 'question' ? 'auto.model' : `auto.${a.kind}`,
     // Quick replies from the turn classifier: pressing one sends it at once.
     options: (a.options || []).map((o) => ({ label: o.label, reply: o.reply, send: true })),
     needsInput: '',
@@ -43,7 +45,7 @@ function attach(card, session) {
   return {
     ...card,
     target: session
-      ? { sessionId: session.sessionId, kind: session.kind, agent: session.agent, project: session.project, workspace: session.workspace, title: session.title, state: session.state, lane: session.lane, handle: session.handle, workspaceSelector: session.workspaceSelector, path: session.path }
+      ? { sessionId: session.sessionId, kind: session.kind, agent: session.agent, project: session.project, workspace: session.workspace, title: session.title, state: session.state, lane: session.lane, handle: session.handle, workspaceSelector: session.workspaceSelector, path: session.path, environmentId: session.environmentId || null }
       : card.target || null,
     stale: Boolean(!card.askMessageId && session && card.evidence?.fingerprint && card.source !== 'auto' && session.fingerprint !== card.evidence.fingerprint && card.status === 'open')
   }
@@ -57,11 +59,11 @@ function handledKeys(store) {
  * A session whose card was answered or dismissed in its current state no longer needs the
  * person: it leaves the "Needs you" lane until the session moves on (a new fingerprint).
  */
-export function settleHandled(sessions, store = readDecisions()) {
+export function settleHandled(sessions, store = readDecisions(), now = Date.now()) {
   const handled = handledKeys(store)
   return sessions.map((s) => {
     if (s.lane !== 'human' || !handled.has(`${s.sessionId}:${s.fingerprint}`)) return s
-    return { ...s, attention: null, handled: true, lane: s.state === 'done' && s.unread ? 'review' : 'idle' }
+    return { ...s, attention: null, handled: true, lane: backgroundRunning(s, now) ? 'running' : s.state === 'done' && s.unread ? 'review' : 'idle' }
   })
 }
 

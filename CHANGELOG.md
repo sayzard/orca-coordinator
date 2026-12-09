@@ -30,9 +30,57 @@ All notable changes to this project are documented here. The format follows
   turns it did not flag) in `eval/signals.jsonl` under the coordinator home.
 - [docs/detection-round.md](docs/detection-round.md): a daily improvement round the Orca bot
   hands to the coordinator.
+- Stalled turns show under "Needs you". A finished turn whose last sentence announces the step
+  the agent is about to take ("I'll go in this order and start with step 2 now", "다음으로
+  …하겠습니다"), with nothing still running, waits until the person says "go ahead"; the board
+  showed it as idle. The card asks whether to proceed and has a one-tap "Go ahead." / "진행해
+  주세요." reply. A narrow rule finds such turns, also when the classifier calls the turn a
+  report or an offer. Left alone: a session
+  whose background job or subagent is still running, a reply that says it resumes when a job
+  reports, work listed for later or for someone else, and standing promises. The rubric's rule 3
+  (docs/detection-rubric.md) now says so; it used to call "I will do X next" an offer.
+
+### Changed
+
+- In the Progress list, the lane word of a running session ("Running") is semibold and green,
+  and "Needs you" semibold in the warning color, so they stand apart from the muted "Idle". The
+  same styling applies to the lane counts under each project name, which stay visible when the
+  project is folded (the project header is built by the panel, since Orca's Collapsible takes its
+  description as plain text), and to the header's "Running" count while sessions run.
+- Session rows in the Progress list are indented under their project.
 
 ### Fixed
 
+- A session whose agent ended its turn while a background job (tests, a build) runs on now shows
+  as running instead of idle or to review; the job wakes the agent when it finishes. A question or
+  decision at the end of such a turn still goes to "Needs you"; once that card is answered or
+  dismissed, the session shows as running. A job still going 6 hours after the turn ended
+  (`mainAgent.stateStartedAt`) is taken for one that never ends, such as a dev server, and the
+  session goes back to idle or to review.
+- A plan or permission approved in the terminal no longer stays under "Needs you". Orca keeps the
+  hook's wait until the agent's next hook, sometimes for minutes, while the terminal already shows
+  it working; a `working` program status seen more than 5 s after the wait began now counts as
+  running. A prompt still open shows as `blocked` there and keeps its card.
+- Sessions on paired Orca servers (`--environment`) now show on the board. A local
+  `orca worktree ps` lists them only as omitted hosts, so the board asks each server in parallel
+  and skips the ones it cannot reach. Their projects are labeled `name @ server`, and their
+  questions are answered in the session (the board cannot send to a remote session). Pressing a
+  remote row says to open it from the Orca sidebar: Orca's `workspace.list` does not list paired
+  servers' workspaces yet, `worktree activate --environment` opens the worktree on the server
+  rather than in this window, and `terminal switch --environment` brings a shell terminal forward
+  rather than the agent's chat tab. Session rows also show why an open failed instead of doing
+  nothing.
+- Kanban "Follow-up" rows can be cleared from the board with their own × button, and open their
+  session with an open button while it is on the board. A row whose session has left the board
+  (closed chat, released worker) says "session closed" instead of being a dead, unpressable row.
+  Clearing only hides the row in the panel; `coord history` keeps the record.
+- A terminal agent whose pane was closed no longer lingers on the board: Orca keeps listing it
+  without a `term_` address, and nothing can be read or answered there any more.
+- A session whose subagent is still working stays under "Running" with newer Orca builds, which
+  report subagents under `children` (kind `agent`) instead of `subagents`.
+- [Open session] on a worker's question card opens its workspace (the card keeps the workspace
+  path), and is hidden once the card's session is gone, instead of opening an empty workspace in
+  a new, unrelated tab.
 - A long final reply ending with a question shows under "Needs you" again. `orca agent read` cuts
   long entries off ("… (truncated)"), and that partial reading replaced the full message Orca
   reported, so the question at the end was lost; cut-off readings are now ignored.
@@ -41,6 +89,13 @@ All notable changes to this project are documented here. The format follows
 - Lines that flag a decision for the person count as a pending question too, e.g. a heading
   "결정이 필요한 것: …" or "Decision needed: …", but not "결정 불필요" or "no decision needed".
   Card text drops Markdown bold and heading marks.
+- The rules (used when the classifier is off or its answer is pending) no longer put optional
+  follow-ups under "Needs you": "원하시면 …하겠습니다", "필요하면 말씀해 주세요", "let me know if
+  you want …". A direct question in the same sentence still counts.
+- The rules find more turns that wait for the person: a Korean question with notes after it on
+  the same line ("…넣을까요? 나머지는 내일 봐도 됩니다."), requests for something only the person
+  can do ("…실행해 주세요", "암호를 넣어 주십시오", '"시작"이라고 해 주세요'), and more lines that
+  leave a choice ("정해 주실 것이 있습니다", "정하셔야 합니다", "…가운데 고르시면 됩니다").
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.

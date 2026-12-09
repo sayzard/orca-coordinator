@@ -9,7 +9,6 @@ import {
   Callout,
   Card as UiCard,
   Checkbox,
-  Collapsible,
   EmptyState,
   env,
   Grid,
@@ -63,6 +62,8 @@ const requestText = atom('request-draft', '', { persist: 'plugin' })
 const requestProject = atom('auto')
 const kanbanProject = atom('kanban-project', 'all', { persist: 'plugin' })
 const expandedColumns = atom({} as Record<string, boolean>)
+// Follow-up rows the person cleared from the kanban. Board-only: the CLI history keeps them.
+const hiddenFollowUps = atom('hidden-followups', [] as string[], { persist: 'plugin' })
 const repos = atom<RepoRow[] | null>(null)
 const picked = atom<Record<string, boolean>>({})
 const jevKeyDraft = atom('')
@@ -146,7 +147,7 @@ function DecisionCard({ card }: { card: Card }) {
   const priorityKey = (has(`priority.${card.priority}`) ? `priority.${card.priority}` : 'priority.undated') as Key
   const draft = draftFor(card)
   const reason = cardReason(card)
-  const openSession = () => act(key, () => plugin.request('session.open', { kind: target?.kind || 'terminal', handle: target?.handle || null, workspaceSelector: target?.workspaceSelector || '', path: target?.path || null }))
+  const openSession = () => act(key, () => plugin.request('session.open', { kind: target?.kind || 'terminal', handle: target?.handle || null, workspaceSelector: target?.workspaceSelector || '', path: target?.path || null, environment: target?.environmentId || null }))
   return (
     <UiCard title={`${target?.project || '?'} · ${target?.workspace || ''}`} description={target ? `${target.title} · ${target.agent || target.kind} · ${target.state || ''}` : t(L, 'card.noSession')}>
       <Stack gap="sm">
@@ -221,9 +222,12 @@ function DecisionCard({ card }: { card: Card }) {
           </Callout>
         )}
         <Row gap="xs" wrap>
-          <Button size="xs" variant="ghost" icon="open-external" disabled={isBusy} onPress={openSession}>
-            {t(L, 'open')}
-          </Button>
+          {/* Only a live session can be opened: a released worker's empty workspace would open a new, unrelated tab. */}
+          {target?.sessionId ? (
+            <Button size="xs" variant="ghost" key={`open:${card.id}`} icon="open-external" disabled={isBusy} onPress={openSession}>
+              {t(L, 'open')}
+            </Button>
+          ) : null}
           <Button size="xs" variant="ghost" icon="close" disabled={isBusy} onPress={() => act(key, () => plugin.request('decision.dismiss', { id: card.id }))}>
             {t(L, 'dismiss')}
           </Button>
@@ -268,13 +272,6 @@ function DecisionsTab({ cards, hasCoordinator }: { cards: Card[]; hasCoordinator
   )
 }
 
-function laneSummary(g: ProjectGroup, L: Lang): string {
-  return ['human', 'running', 'review', 'idle']
-    .filter((l) => g.counts[l])
-    .map((l) => `${t(L, `lane.${l}` as Key)} ${g.counts[l]}`)
-    .join(' · ')
-}
-
 /**
  * Animated marks for the two lanes that need attention. Running uses Orca's Spinner. Orca refuses
  * animated images, so "needs you" cycles still frames (assets/needs-you-N.png, made by
@@ -299,19 +296,57 @@ function LaneMark({ lane }: { lane: string }) {
   return null
 }
 
-/** A list row: animated mark for running / needs-you sessions, the regular icon otherwise. */
+// The lane word of a running / needs-you row is set apart from the muted "Idle" of other rows.
+// Running is green so it reads apart from the muted "Idle" at a glance, without shouting.
+const LANE_TONE: Record<string, Tone> = { running: 'success', human: 'warning' }
+
+/**
+ * A list row: animated mark for running / needs-you sessions, the regular icon otherwise. With
+ * `status` (the lane word), those rows show it in weight and color before the muted description.
+ */
 /** Called as a function (not a component) so its key stays on the ListItem in the parent's tree. */
-function laneRow({ k, lane, icon, title, description, onPress }: { k: string; lane: string; icon: IconName; title: string; description: string; onPress?: () => void }) {
-  if (!LANE_MARK[lane]) return <ListItem key={k} icon={icon} title={title} description={description} onPress={onPress} />
+/**
+ * A session row; `noteId` names the open action whose failure (why it could not open) shows under
+ * it. Success is not shown: the window moving is the answer, and the line stayed after it moved.
+ */
+function laneRow({ k, lane, icon, title, status, description, onPress, noteId }: { k: string; lane: string; icon: IconName; title: string; status?: string; description: string; onPress?: () => void; noteId?: string }) {
+  const plain = [status, description].filter(Boolean).join(' · ')
+  const failed = Boolean(noteId && read(notes)[noteId]?.ok === false)
+  if (!LANE_MARK[lane] && !failed)
+    return <ListItem key={k} icon={icon} title={title} description={plain} onPress={onPress} />
+  if (!LANE_MARK[lane])
+    return (
+      <ListItem key={k} onPress={onPress}>
+        <Stack gap="none">
+          <Text truncate>{title}</Text>
+          <Text size="xs" muted truncate>
+            {plain}
+          </Text>
+          <Note id={noteId!} />
+        </Stack>
+      </ListItem>
+    )
   return (
     <ListItem key={k} onPress={onPress}>
       <Row gap="sm" align="center">
         <LaneMark lane={lane} />
         <Stack gap="none">
           <Text truncate>{title}</Text>
-          <Text size="xs" muted truncate>
-            {description}
-          </Text>
+          {status ? (
+            <Row gap="xs" align="center">
+              <Text size="xs" weight="semibold" tone={LANE_TONE[lane]}>
+                {status}
+              </Text>
+              <Text size="xs" muted truncate>
+                {description ? `· ${description}` : ''}
+              </Text>
+            </Row>
+          ) : (
+            <Text size="xs" muted truncate>
+              {description}
+            </Text>
+          )}
+          {failed ? <Note id={noteId!} /> : null}
         </Stack>
       </Row>
     </ListItem>
@@ -327,9 +362,64 @@ function SessionItem({ s }: { s: SessionRow }) {
       lane: s.lane,
       icon,
       title: s.title,
-      description: `${t(L, `lane.${s.lane}` as Key)} · ${s.agent || s.kind} · ${s.workspace}`,
-      onPress: () => void act(`open:${s.sessionId}`, () => plugin.request('session.open', { kind: s.kind, handle: s.handle, workspaceSelector: s.workspaceSelector, path: s.path || null }))
+      status: t(L, `lane.${s.lane}` as Key),
+      description: `${s.agent || s.kind} · ${s.workspace}`,
+      noteId: `open:${s.sessionId}`,
+      onPress: () => void act(`open:${s.sessionId}`, () => plugin.request('session.open', { kind: s.kind, handle: s.handle, workspaceSelector: s.workspaceSelector, path: s.path || null, environment: s.environmentId || null }))
     })
+  )
+}
+
+// Per project, whether the person opened or closed it; unset means "open when something needs attention".
+const projectOpen = atom('project-open', {} as Record<string, boolean>, { persist: 'memory' })
+
+/**
+ * The lane counts under a project, styled like the lane word in its rows. Orca's Collapsible takes
+ * its description as plain text, so a folded project could not show "Running" apart from "Idle";
+ * the header is built here instead.
+ */
+function LaneSummary({ g }: { g: ProjectGroup }) {
+  const L = lang()
+  const lanes = ['human', 'running', 'review', 'idle'].filter((l) => g.counts[l])
+  if (!lanes.length) return <Text size="xs" muted>{t(L, 'progress.none')}</Text>
+  return (
+    <Row gap="xs" wrap>
+      {lanes.map((l, i) => (
+        <Text key={`sum:${g.repoId || g.project}:${l}`} size="xs" weight={LANE_TONE[l] ? 'semibold' : 'regular'} tone={LANE_TONE[l]} muted={!LANE_TONE[l]}>
+          {`${i ? '· ' : ''}${t(L, `lane.${l}` as Key)} ${g.counts[l]}`}
+        </Text>
+      ))}
+    </Row>
+  )
+}
+
+function ProjectGroupItem({ g }: { g: ProjectGroup }) {
+  const key = g.repoId || g.project
+  const stored = read(projectOpen)[key]
+  const open = stored ?? Boolean(g.counts.human || g.counts.running)
+  return (
+    <Stack gap="xs">
+      <Row gap="xs" align="center">
+        <IconButton icon={open ? 'collapse' : 'expand'} label={g.project} size="xs" variant="ghost" onPress={() => update(projectOpen, (m) => ({ ...m, [key]: !open }))} />
+        <Stack gap="none">
+          <Text weight="semibold">{g.project}</Text>
+          <LaneSummary g={g} />
+        </Stack>
+      </Row>
+      {open ? (
+        // Indented under the project name so the rows read as its children.
+        <Box paddingX="lg">
+          <List label={g.project}>
+            {g.sessions
+              .filter((s) => s.lane !== 'idle' || g.sessions.length <= 6)
+              .slice(0, 12)
+              .map((s) => (
+                <SessionItem key={`p:${s.sessionId}`} s={s} />
+              ))}
+          </List>
+        </Box>
+      ) : null}
+    </Stack>
   )
 }
 
@@ -339,16 +429,7 @@ function ProjectList({ groups }: { groups: ProjectGroup[] }) {
   return (
     <Stack gap="sm">
       {groups.map((g) => (
-        <Collapsible title={g.project} description={laneSummary(g, L) || t(L, 'progress.none')} defaultOpen={Boolean(g.counts.human || g.counts.running)}>
-          <List label={g.project}>
-            {g.sessions
-              .filter((s) => s.lane !== 'idle' || g.sessions.length <= 6)
-              .slice(0, 12)
-              .map((s) => (
-                <SessionItem s={s} />
-              ))}
-          </List>
-        </Collapsible>
+        <ProjectGroupItem g={g} />
       ))}
     </Stack>
   )
@@ -361,10 +442,15 @@ const COLUMN_TONE: Record<Column, Tone> = { running: 'accent', review: 'warning'
 const LANE_ICON: Record<string, IconName> = { human: 'warning', running: 'play', review: 'check', idle: 'pause', unknown: 'info' }
 const COLUMN_LIMIT = 4
 
-type KanbanItem = { key: string; title: string; description: string; icon: IconName; lane?: string; onPress?: () => void }
+type KanbanItem = { key: string; title: string; description: string; icon: IconName; lane?: string; noteId?: string; onPress?: () => void; onHide?: () => void }
+
+/** Clears one follow-up row; keys that left the history window are dropped so the list stays small. */
+function hideFollowUp(key: string, live: string[]) {
+  update(hiddenFollowUps, (h) => [...h.filter((k) => live.includes(k)), key])
+}
 
 function openSession(s: SessionRow) {
-  return act(`open:${s.sessionId}`, () => plugin.request('session.open', { kind: s.kind, handle: s.handle, workspaceSelector: s.workspaceSelector, path: s.path || null }))
+  return act(`open:${s.sessionId}`, () => plugin.request('session.open', { kind: s.kind, handle: s.handle, workspaceSelector: s.workspaceSelector, path: s.path || null, environment: s.environmentId || null }))
 }
 
 /** Sessions by lane, plus answered decisions (follow-up) and verified requests (done). */
@@ -384,22 +470,29 @@ function kanbanColumns(snap: Extract<Snapshot, { ok: true }>, project: string, L
         description: [showProject ? g.project : null, s.agent || s.kind, s.workspace].filter(Boolean).join(' · '),
         icon: LANE_ICON[s.lane] || 'info',
         lane: s.lane,
+        noteId: `open:${s.sessionId}`,
         onPress: () => void openSession(s)
       })
     }
   }
-  for (const h of snap.status.history) {
-    if (h.type !== 'decision.answered') continue
+  const hidden = read(hiddenFollowUps)
+  const answered = snap.status.history.filter((h) => h.type === 'decision.answered')
+  const liveKeys = answered.map((h) => `h:${h.at}:${h.sessionId || ''}`)
+  for (const h of answered) {
     if (projectName && h.project !== projectName) continue
     if (!projectName && project !== 'all') continue
+    const key = `h:${h.at}:${h.sessionId || ''}`
+    if (hidden.includes(key)) continue
     const target = h.sessionId ? sessions.get(h.sessionId) : undefined
-    const now = target ? t(L, 'kanban.now', { lane: t(L, `lane.${target.lane}` as Key) }) : null
+    // A session that left the board (closed chat, released worker) cannot be opened, only cleared.
+    const now = target ? t(L, 'kanban.now', { lane: t(L, `lane.${target.lane}` as Key) }) : t(L, 'kanban.gone')
     cols.history.push({
-      key: `h:${h.at}:${h.sessionId || ''}`,
+      key,
       title: h.question || h.title || '',
       description: [`→ ${(h.answer || '').slice(0, 60)}`, showProject ? h.project : null, now].filter(Boolean).join(' · '),
       icon: 'next',
-      onPress: target ? () => void openSession(target) : undefined
+      onPress: target ? () => void openSession(target) : undefined,
+      onHide: () => hideFollowUp(key, liveKeys)
     })
   }
   for (const r of snap.status.requests) {
@@ -415,6 +508,29 @@ function kanbanColumns(snap: Extract<Snapshot, { ok: true }>, project: string, L
     })
   }
   return cols
+}
+
+/**
+ * A follow-up row. A pressable ListItem cannot hold other controls, so this row is not pressable
+ * and carries its own buttons: open the session (while it is on the board) and clear the row.
+ */
+function followUpRow(it: KanbanItem, L: Lang) {
+  return (
+    <ListItem key={it.key}>
+      <Row gap="xs" align="center">
+        <Box grow minWidth={0}>
+          <Stack gap="none">
+            <Text truncate>{it.title}</Text>
+            <Text size="xs" muted truncate>
+              {it.description}
+            </Text>
+          </Stack>
+        </Box>
+        {it.onPress ? <IconButton key={`open:${it.key}`} icon="open-external" size="xs" variant="ghost" label={t(L, 'open')} onPress={it.onPress} /> : null}
+        <IconButton key={`hide:${it.key}`} icon="close" size="xs" variant="ghost" label={t(L, 'kanban.hide')} onPress={it.onHide} />
+      </Row>
+    </ListItem>
+  )
 }
 
 function KanbanColumn({ col, items }: { col: Column; items: KanbanItem[] }) {
@@ -434,9 +550,7 @@ function KanbanColumn({ col, items }: { col: Column; items: KanbanItem[] }) {
         <Badge tone={COLUMN_TONE[col]}>{String(items.length)}</Badge>
       </Row>
       <List label={label}>
-        {shown.map((it) => (
-          laneRow({ k: it.key, lane: it.lane || '', icon: it.icon, title: it.title, description: it.description, onPress: it.onPress })
-        ))}
+        {shown.map((it) => (it.onHide ? followUpRow(it, L) : laneRow({ k: it.key, lane: it.lane || '', icon: it.icon, title: it.title, description: it.description, onPress: it.onPress, noteId: it.noteId })))}
       </List>
       {items.length > COLUMN_LIMIT ? (
         <Button size="xs" variant="ghost" onPress={() => update(expandedColumns, (e) => ({ ...e, [col]: !open }))}>
@@ -710,7 +824,8 @@ export default function Panel() {
           <Heading level={2}>{t(L, 'title')}</Heading>
           <Row gap="xs" align="center" wrap>
             {s.counts.running > 0 ? <LaneMark lane="running" /> : null}
-            <Text size="xs" muted>
+            {/* Styled like the Running lane word while something runs, so it stands out from the muted rest. */}
+            <Text size="xs" weight={s.counts.running > 0 ? 'semibold' : 'regular'} tone={s.counts.running > 0 ? LANE_TONE.running : undefined} muted={!(s.counts.running > 0)}>
               {t(L, 'summary.running', { n: s.counts.running })}
             </Text>
             <Text size="xs" muted>
