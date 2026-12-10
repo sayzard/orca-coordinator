@@ -93,6 +93,16 @@ All notable changes to this project are documented here. The format follows
 - Quick-reply buttons written by the Claude classifier are dropped when they speak for something
   only the person can do ("…실행했습니다. 계속해 주세요", "I ran it, continue") or end where
   the person would have to type ("…은 아래와 같습니다:"); the card then takes a typed reply.
+- Quick-reply buttons written by the Claude classifier are also dropped when they only promise
+  what the person would then have to type ("고칠 곳을 먼저 알려 드리겠습니다"). A plain "not
+  yet" stays ("내일 들어 보고 알려 드리겠습니다").
+- The rules find a next step that waits for the person to try the result and say it is fine
+  ("들어 보시고 좋다고 하시면 다음 곡으로 넘어가겠습니다") or to make a choice first ("좌석을
+  고르시고 결제까지 마치시면 일정표를 만들겠습니다").
+- The rules keep two more optional endings out of "Needs you": a request that only applies if the
+  agent guessed wrong ("찾으시던 자료가 이 표가 아니었다면 알려 주세요"), and a step announced
+  right after an offer on the same line, which the stalled-turn rule no longer flags ("표로도 받고
+  싶으시면 말씀해 주세요. 다만 먼저 열 이름부터 정리하겠습니다.").
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.

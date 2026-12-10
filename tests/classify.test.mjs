@@ -127,6 +127,16 @@ test('buttons that speak for the person or leave the message unfinished are drop
   assert.deepEqual(options([{ label: '배포', reply: '네, 지금 배포해 주세요.' }, { label: 'A안', reply: 'A안으로 결정했습니다. 진행해 주세요.' }, { label: 'Push', reply: 'Yes, push it to main.' }]), ['배포', 'A안', 'Push'])
 })
 
+test('buttons that only promise what the person would then have to type are dropped', () => {
+  const options = (list) => parseClassification(JSON.stringify({ label: 'decision', question: 'q', options: list })).options.map((o) => o.label)
+  assert.deepEqual(options([{ label: '수정 필요', reply: '보고서를 고쳐 주세요. 고칠 곳을 먼저 알려 드리겠습니다.' }, { label: '그대로', reply: '그대로 인쇄해 주세요.' }]), ['그대로'])
+  assert.deepEqual(options([{ label: '다른 색', reply: '다른 색으로 하고 싶어요. 원하는 색을 말씀드릴게요.' }]), [])
+  assert.deepEqual(options([{ label: '막혔어요', reply: '설치하다 막혔습니다. 어느 단계에서 멈췄는지 자세히 알려 드릴게요.' }]), [])
+  assert.deepEqual(options([{ label: '문제 있음', reply: '소리가 이상합니다. 아래 내용을 참고해 주세요.' }]), [])
+  // A plain "not yet" answers the question: it says when, not what.
+  assert.deepEqual(options([{ label: '나중에', reply: '지금은 올리지 마세요. 내일 들어 보고 알려 드리겠습니다.' }, { label: '아직', reply: '아직입니다. 준비되면 알려 드릴게요.' }]), ['나중에', '아직'])
+})
+
 test('Jev candidates: the options a reply lists, then yes / as recommended / no in its language', () => {
   const ko = candidateReplies('두 가지 안이 있습니다.\n1. 카메라를 140mm로 변경\n2. 조명만 조정\n어느 쪽으로 할까요?')
   assert.deepEqual(ko.slice(0, 2).map((c) => c.reply), ['1번으로 진행해 주세요.', '2번으로 진행해 주세요.'])

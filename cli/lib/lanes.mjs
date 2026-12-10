@@ -21,7 +21,10 @@ const QUESTION_PATTERNS = [
   // A command the person has to run, named in inline code: '서버 23에서 `sudo -v` 해 주세요'.
   /`…`\s*[을를]?\s*((다시|한\s*번|먼저)\s*)?(해|쳐|돌려)\s*주(세요|시면|십시오)/,
   // A next step that waits for the person's approval of the result: '괜찮으시면 인쇄용 파일로 넘어가겠습니다'.
-  /(괜찮|좋)으시?면\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
+  // also said as '들어 보시고 좋다고 하시면 다음 곡으로 넘어가겠습니다'.
+  /(괜찮|좋)(으시?면|다고\s*(말씀\s*)?(해\s*주|하)시면)\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
+  // A choice the next step waits for: '좌석을 고르시고 결제까지 마치시면 일정표를 만들겠습니다'.
+  /(고르|정하|선택하)시고\s[^.?!]{0,80}시면[,\s][^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
   /\b(shall i|should i|would you like|do you want|please confirm|let me know|tell me (which|whether|if)|which (one|option|would you)|can you confirm|okay to proceed|your call|up to you)\b/i
 ]
 
@@ -42,10 +45,11 @@ const OFFER_SENTENCE = /(원하시면|필요하시?면|싶으시?면|있으시?�
 const NEXT_TASK_CLOSER = /다음(에|으로)?\s+((진행|작업|처리)?할\s+)?(작업|일|프로그램|과제|요청|지시|주제)[이가을를은는도]?\s+([가-힣]+\s+)?(알려|정해|말씀해)\s*주|다음(에|으로)?는?\s+(무엇을|무얼|뭘|뭐를)\s*(할지|진행할지|하면\s*(될지|좋을지))\s*(알려|정해|말씀해)\s*주|다음\s+(작업|일|프로그램|과제)[이가]\s+(정해지|생기)면|\b(let me know|tell me) what\b[^.?]*\bnext\b/i
 
 // A request that only applies if a problem comes back or a guess turns out wrong ("시간 초과가 또
-// 생기면 알려 주세요", "모바일을 두고 하신 말씀인 거라면 말씀해 주세요"): nothing is pending now, so
-// it is an offer as well. "재부팅이 끝나면 알려 주세요" is not this: there the agent waits for the
+// 생기면 알려 주세요", "모바일을 두고 하신 말씀인 거라면 말씀해 주세요", "찾으시던 자료가 이 표가
+// 아니었다면 알려 주세요"): nothing is pending now, so it is an offer as well. "재부팅이 끝나면
+// 알려 주세요" and "재부팅이 끝났다면 알려 주세요" are not this: there the agent waits for the
 // person.
-const IF_IT_HAPPENS = /((다시|또|같은|문제|오류|에러|이상)[^.?!]{0,20}(?<!끝)(나|생기|발생하|반복되)면|거라면)\s[^.?!]*(알려|말씀해)\s*주(세요|시면|십시오)/
+const IF_IT_HAPPENS = /((다시|또|같은|문제|오류|에러|이상)[^.?!]{0,20}(?<!끝)(나|생기|발생하|반복되)면|거라면|(다른|아닌)\s*[가-힣]{1,6}(이었|였)다면|(달랐|아니었)다면)(\([^)]*\))?,?\s[^.?!]*(알려|말씀해)\s*주(세요|시면|십시오)/
 
 // A Korean question with notes after it on the same line ("…넣을까요? 나머지는 내일 봐도 됩니다."),
 // but not one the agent goes on to answer itself ("왜 실패했을까요? 캐시 키 때문입니다.").
@@ -108,8 +112,13 @@ export function detectStall(text) {
   if (!text) return null
   const lines = replyLines(text)
   const last = (lines[lines.length - 1] || '').replace(/\*\*|`/g, '').replace(/^#+\s*/, '').replace(/^[-*•]\s+/, '')
-  const sentence = (last.split(/(?<=[.!?…])\s+/).pop() || '').trim()
+  const sentences = last.split(/(?<=[.!?…])\s+/)
+  const sentence = (sentences.pop() || '').trim()
   if (!sentence || sentence.length > 300 || /[?:：]$/.test(sentence)) return null
+  // A step that follows an offer on the same line belongs to the offer ("표로도 받고 싶으시면
+  // 말씀해 주세요. 다만 먼저 열 이름부터 정리하겠습니다."): it happens only if the person takes it.
+  const before = (sentences.pop() || '').trim()
+  if (before && (OFFER_SENTENCE.test(before) || NEXT_TASK_CLOSER.test(before) || IF_IT_HAPPENS.test(before))) return null
   const ko = /[가-힣]/.test(sentence)
   const announces = ko ? KO_INTENT.test(sentence) && KO_NOW.test(sentence) && !KO_NOT_NOW.test(sentence) : EN_INTENT.test(sentence) && EN_NOW.test(sentence) && !EN_NOT_NOW.test(sentence)
   if (!announces || OFFER_SENTENCE.test(sentence)) return null
