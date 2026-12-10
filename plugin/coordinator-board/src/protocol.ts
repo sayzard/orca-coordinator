@@ -45,6 +45,8 @@ export type SessionRow = {
   title: string
   state: string | null
   lane: 'human' | 'running' | 'review' | 'idle' | 'unknown'
+  /** Running only because a background job (a scheduled check, tests) will wake the agent. */
+  backgroundWait?: boolean
   updatedAt: number | null
   workspace: string
   handle: string | null

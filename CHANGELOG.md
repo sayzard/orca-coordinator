@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A small clock (⏱) after "Running" marks a session whose agent ended its turn and waits for a
+  background job to wake it (a check scheduled for later, a test run), in the progress list and
+  the kanban. Session rows carry it as `backgroundWait`.
 - Turn classification, off by default and chosen in the Settings tab (or
   `coord setup --classifier claude|jev|off`): each finished turn without a menu or permission
   prompt is classified once (cached) as a decision for the person, an optional offer, or a report.
