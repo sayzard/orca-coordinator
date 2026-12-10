@@ -280,9 +280,8 @@ function DecisionsTab({ cards, hasCoordinator }: { cards: Card[]; hasCoordinator
  * animated images, so "needs you" cycles still frames (assets/needs-you-N.png, made by
  * scripts/make-lane-marks.py) into a pulsing dot, only while the panel is visible.
  *
- * Asked by the person: a running row that only waits for a background job (`wait`) shows a ticking
- * green clock (assets/wait-clock-N.png) instead of the Spinner, which says the agent is working.
- * Both cycles share one timer: `pulse` counts to PULSE_CYCLE, a multiple of both frame counts.
+ * The ticking clock after "Running" (WaitClock) shares the timer: `pulse` counts to PULSE_CYCLE, a
+ * multiple of both frame counts.
  */
 const LANE_MARK: Record<string, true> = { running: true, human: true }
 const NEEDS_YOU_FRAMES = 3
@@ -291,31 +290,33 @@ const PULSE_CYCLE = 12
 const PULSE_MS = 350
 const pulse = atom(0)
 
-function LaneMark({ lane, wait }: { lane: string; wait?: boolean }) {
+function LaneMark({ lane }: { lane: string }) {
   const label = t(lang(), `lane.${lane}` as Key)
-  const frame =
-    lane === 'running' && wait
-      ? `assets/wait-clock-${read(pulse) % CLOCK_FRAMES}.png`
-      : lane === 'human'
-        ? `assets/needs-you-${read(pulse) % NEEDS_YOU_FRAMES}.png`
-        : null
-  if (frame)
-    // Image's smallest size is ~32px; a fixed 16px box keeps the mark level with the spinner.
+  if (lane === 'running') return <Spinner label={label} labelHidden />
+  if (lane === 'human') {
+    // Image's smallest size is ~32px; a fixed 16px box keeps the dot level with the spinner.
     return (
       <Box width={16} height={16} shrink={false}>
-        <Image src={frame} alt={label} size="full" fit="contain" />
+        <Image src={`assets/needs-you-${read(pulse) % NEEDS_YOU_FRAMES}.png`} alt={label} size="full" fit="contain" />
       </Box>
     )
-  if (lane === 'running') return <Spinner label={label} labelHidden />
+  }
   return null
 }
 
 /**
  * Asked by the person: a session that is running only because a background job will wake its
- * agent (a scheduled check, a test run) gets a small clock after "Running". Orca has no clock
- * icon, so it is a glyph. It takes the lane word's tone: a muted glyph vanished on the dark theme.
+ * agent (a scheduled check, a test run) gets a ticking green clock after "Running"
+ * (assets/wait-clock-N.png; a text glyph was too faint to read). The 14px box sits inside the xs
+ * line, so the row keeps its height and the clock stays level with the words.
  */
-const WAIT_MARK = '⏱'
+function WaitClock() {
+  return (
+    <Box width={14} height={14} shrink={false}>
+      <Image src={`assets/wait-clock-${read(pulse) % CLOCK_FRAMES}.png`} alt={t(lang(), 'lane.wait')} size="full" fit="contain" />
+    </Box>
+  )
+}
 
 // The lane word of a running / needs-you row is set apart from the muted "Idle" of other rows.
 // Running is green so it reads apart from the muted "Idle" at a glance, without shouting.
@@ -350,7 +351,7 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
   return (
     <ListItem key={k} onPress={onPress}>
       <Row gap="sm" align="center">
-        <LaneMark lane={lane} wait={wait} />
+        <LaneMark lane={lane} />
         <Stack gap="none">
           <Text truncate>{title}</Text>
           {status ? (
@@ -358,20 +359,14 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
               <Text size="xs" weight="semibold" tone={LANE_TONE[lane]}>
                 {status}
               </Text>
-              {wait ? (
-                <Text size="sm" weight="semibold" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
-                  {WAIT_MARK}
-                </Text>
-              ) : null}
+              {wait ? <WaitClock /> : null}
               <Text size="xs" muted truncate>
                 {description ? `· ${description}` : ''}
               </Text>
             </Row>
           ) : wait ? (
             <Row gap="xs" align="center">
-              <Text size="sm" weight="semibold" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
-                {WAIT_MARK}
-              </Text>
+              <WaitClock />
               <Text size="xs" muted truncate>
                 {description}
               </Text>

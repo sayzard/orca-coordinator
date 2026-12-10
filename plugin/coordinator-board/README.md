@@ -12,7 +12,7 @@ in the repository's `coord` CLI (`../../cli/coord.mjs`); this plugin shows it an
   and wrap in a narrow one.
 - `src/i18n.ts` holds the UI strings (English, Korean). The panel follows Orca's UI language.
 - `assets/needs-you-*.png` are the frames of the pulsing "needs you" dot and `assets/wait-clock-*.png`
-  the 12 frames of the ticking green clock that replaces the spinner on a session running only
+  the 12 frames of the ticking green clock shown after "Running" on a session running only
   because a background job will wake it (Orca refuses animated images); regenerate both with
   `python3 scripts/make-lane-marks.py`.
 - `test/fake-*.mjs` stand in for `coord` and `orca` in tests and in `orca plugin check`.

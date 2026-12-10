@@ -8,11 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- A small clock (⏱) after "Running" marks a session whose agent ended its turn and waits for a
-  background job to wake it (a check scheduled for later, a test run), in the progress list and
-  the kanban. Session rows carry it as `backgroundWait`. The clock takes the green of "Running"
-  rather than the muted gray, which was barely visible on the dark theme. Such a row's left mark
-  is a ticking green clock instead of the spinner, and the clock after "Running" is size sm, semibold.
+- A small ticking green clock after "Running" marks a session whose agent ended its turn and
+  waits for a background job to wake it (a check scheduled for later, a test run), in the progress
+  list and the kanban; the row keeps its spinner. Session rows carry it as `backgroundWait`. The
+  clock is an animated image rather than a ⏱ glyph, which was barely visible on the dark theme.
 - Turn classification, off by default and chosen in the Settings tab (or
   `coord setup --classifier claude|jev|off`): each finished turn without a menu or permission
   prompt is classified once (cached) as a decision for the person, an optional offer, or a report.

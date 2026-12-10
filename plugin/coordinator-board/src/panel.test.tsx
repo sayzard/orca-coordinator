@@ -286,43 +286,9 @@ test('the lane word of a running session row has weight and color; idle rows sta
 })
 
 // Asked by the person: a session running only because a background job will wake its agent (a
-// check scheduled for 15:23) gets a small clock next to "Running"; other running rows do not.
-test('a running row waiting on a background job shows a small clock, in the list and the kanban', async () => {
-  const waiting = structuredClone(status)
-  for (const g of waiting.projects) for (const s of g.sessions) if (s.sessionId === 'sess-working') s.backgroundWait = true
-  const { h } = host({ 'board.snapshot': () => ({ ok: true, status: waiting, at: 1 }) })
-  const p = await mount(panel, { host: h, locale: 'ko-KR' })
-  await p.select({ label: '보드' }, 'progress')
-  const mark = p.find({ type: 'Text', text: '⏱' }) as any
-  assert.ok(mark, p.summary().join(' | '))
-  // Asked by the person: a muted clock was barely visible; it takes the green of "Running", one
-  // size up from the xs lane word.
-  // Still small to read, so it is semibold too.
-  assert.deepEqual(
-    { muted: Boolean(mark.props.muted), tone: mark.props.tone, size: mark.props.size, weight: mark.props.weight },
-    { muted: false, tone: 'success', size: 'sm', weight: 'semibold' },
-  )
-  assert.ok(p.find({ type: 'Text', text: '진행 중' }))
-  await p.select({ label: '보드' }, 'kanban')
-  const kanbanMark = p.find({ type: 'Text', text: '⏱' }) as any
-  assert.ok(kanbanMark, p.summary().join(' | '))
-  assert.deepEqual(
-    { muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone, size: kanbanMark.props.size, weight: kanbanMark.props.weight },
-    { muted: false, tone: 'success', size: 'sm', weight: 'semibold' },
-  )
-  // The description next to it stays muted and no longer carries the glyph.
-  assert.equal(p.find({ type: 'Text', text: /^⏱ / }), null)
-  assert.deepEqual(p.errors, [])
-  assert.deepEqual(p.warnings, [])
-
-  const plain = await mount(panel, { host: host().h, locale: 'ko-KR' })
-  await plain.select({ label: '보드' }, 'progress')
-  assert.equal(plain.find({ type: 'Text', text: /⏱/ }), null)
-})
-
-// Asked by the person: the text clock alone did not say what it was. A waiting row's left mark is a
-// ticking clock, not the Spinner that says the agent is working; a plain running row keeps the Spinner.
-test('a waiting row draws the ticking clock image instead of the Spinner; a plain running row keeps it', async () => {
+// check scheduled for 15:23) gets a ticking clock right after "Running" (a text glyph was too
+// faint); its left mark stays the Spinner. Other running rows have no clock.
+test('a running row waiting on a background job shows a ticking clock after the lane word, in the list and the kanban', async () => {
   const waiting = structuredClone(status)
   for (const g of waiting.projects) for (const s of g.sessions) if (s.sessionId === 'sess-working') s.backgroundWait = true
   const clocks = (p: any) => p.findAll({ type: 'Image' }).filter((n: any) => /^assets\/wait-clock-\d+\.png$/.test(n.props.src))
@@ -334,10 +300,24 @@ test('a waiting row draws the ticking clock image instead of the Spinner; a plai
     await plain.select({ label: '보드' }, view)
     await p.select({ label: '보드' }, view)
     assert.equal(clocks(plain).length, 0, view)
-    assert.equal(clocks(p).length, 1, `${view}: ${p.summary().join(' | ')}`)
-    // The one running session's row swaps its Spinner for the clock; headers keep theirs.
-    assert.equal(spinners(p), spinners(plain) - 1, view)
+    const found = clocks(p)
+    assert.equal(found.length, 1, `${view}: ${p.summary().join(' | ')}`)
+    assert.equal(found[0].props.alt, '백그라운드 작업 대기')
+    // The left mark is unchanged: the waiting row keeps its Spinner.
+    assert.equal(spinners(p), spinners(plain), view)
+    assert.ok(spinners(p) > 0, view)
+    assert.equal(p.find({ type: 'Text', text: /⏱/ }), null, view)
+    assert.equal(plain.find({ type: 'Text', text: /⏱/ }), null, view)
   }
+  // In the list the clock follows the lane word on its line.
+  await p.select({ label: '보드' }, 'progress')
+  const img: any = clocks(p)[0]
+  const word: any = p.find({ type: 'Text', text: '진행 중' })
+  // The clock's Box is the lane word's next sibling: same Row, one index further.
+  const box = img.path.split('/').slice(0, -1)
+  const lane = word.path.split('/')
+  assert.deepEqual(box.slice(0, -1), lane.slice(0, -1), `${img.path} vs ${word.path}`)
+  assert.equal(Number(box.at(-1).slice(1)), Number(lane.at(-1).slice(1)) + 1)
   assert.deepEqual(p.errors, [])
   assert.deepEqual(p.warnings, [])
 })

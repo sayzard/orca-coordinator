@@ -3,8 +3,8 @@
 
 Orca's components panels accept only still png/jpg/webp images (animated images are refused), so
 the panel cycles these frames itself: a pulsing red dot for "needs you" (needs-you-N.png) and a
-ticking green clock for a session running only because a background job will wake it
-(wait-clock-N.png). The plain "running" mark is Orca's built-in Spinner and needs no asset.
+ticking green clock after "Running" for a session running only because a background job will
+wake it (wait-clock-N.png). The "running" mark is Orca's built-in Spinner and needs no asset.
 
 Run from the repository root: python3 scripts/make-lane-marks.py  (needs Pillow)
 """
