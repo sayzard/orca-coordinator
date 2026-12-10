@@ -297,12 +297,19 @@ test('a running row waiting on a background job shows a small clock, in the list
   assert.ok(mark, p.summary().join(' | '))
   // Asked by the person: a muted clock was barely visible; it takes the green of "Running", one
   // size up from the xs lane word.
-  assert.deepEqual({ muted: Boolean(mark.props.muted), tone: mark.props.tone, size: mark.props.size }, { muted: false, tone: 'success', size: 'sm' })
+  // Still small to read, so it is semibold too.
+  assert.deepEqual(
+    { muted: Boolean(mark.props.muted), tone: mark.props.tone, size: mark.props.size, weight: mark.props.weight },
+    { muted: false, tone: 'success', size: 'sm', weight: 'semibold' },
+  )
   assert.ok(p.find({ type: 'Text', text: '진행 중' }))
   await p.select({ label: '보드' }, 'kanban')
   const kanbanMark = p.find({ type: 'Text', text: '⏱' }) as any
   assert.ok(kanbanMark, p.summary().join(' | '))
-  assert.deepEqual({ muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone, size: kanbanMark.props.size }, { muted: false, tone: 'success', size: 'sm' })
+  assert.deepEqual(
+    { muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone, size: kanbanMark.props.size, weight: kanbanMark.props.weight },
+    { muted: false, tone: 'success', size: 'sm', weight: 'semibold' },
+  )
   // The description next to it stays muted and no longer carries the glyph.
   assert.equal(p.find({ type: 'Text', text: /^⏱ / }), null)
   assert.deepEqual(p.errors, [])
@@ -311,4 +318,26 @@ test('a running row waiting on a background job shows a small clock, in the list
   const plain = await mount(panel, { host: host().h, locale: 'ko-KR' })
   await plain.select({ label: '보드' }, 'progress')
   assert.equal(plain.find({ type: 'Text', text: /⏱/ }), null)
+})
+
+// Asked by the person: the text clock alone did not say what it was. A waiting row's left mark is a
+// ticking clock, not the Spinner that says the agent is working; a plain running row keeps the Spinner.
+test('a waiting row draws the ticking clock image instead of the Spinner; a plain running row keeps it', async () => {
+  const waiting = structuredClone(status)
+  for (const g of waiting.projects) for (const s of g.sessions) if (s.sessionId === 'sess-working') s.backgroundWait = true
+  const clocks = (p: any) => p.findAll({ type: 'Image' }).filter((n: any) => /^assets\/wait-clock-\d+\.png$/.test(n.props.src))
+  const spinners = (p: any) => p.findAll({ type: 'Spinner' }).length
+
+  const plain = await mount(panel, { host: host().h, locale: 'ko-KR' })
+  const p = await mount(panel, { host: host({ 'board.snapshot': () => ({ ok: true, status: waiting, at: 1 }) }).h, locale: 'ko-KR' })
+  for (const view of ['progress', 'kanban']) {
+    await plain.select({ label: '보드' }, view)
+    await p.select({ label: '보드' }, view)
+    assert.equal(clocks(plain).length, 0, view)
+    assert.equal(clocks(p).length, 1, `${view}: ${p.summary().join(' | ')}`)
+    // The one running session's row swaps its Spinner for the clock; headers keep theirs.
+    assert.equal(spinners(p), spinners(plain) - 1, view)
+  }
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
 })
