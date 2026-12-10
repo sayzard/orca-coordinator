@@ -299,7 +299,7 @@ function LaneMark({ lane }: { lane: string }) {
 /**
  * Asked by the person: a session that is running only because a background job will wake its
  * agent (a scheduled check, a test run) gets a small clock after "Running". Orca has no clock
- * icon, so it is a glyph.
+ * icon, so it is a glyph. It takes the lane word's tone: a muted glyph vanished on the dark theme.
  */
 const WAIT_MARK = '⏱'
 
@@ -345,7 +345,7 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
                 {status}
               </Text>
               {wait ? (
-                <Text size="xs" muted>
+                <Text size="xs" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
                   {WAIT_MARK}
                 </Text>
               ) : null}
@@ -353,9 +353,18 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
                 {description ? `· ${description}` : ''}
               </Text>
             </Row>
+          ) : wait ? (
+            <Row gap="xs" align="center">
+              <Text size="xs" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
+                {WAIT_MARK}
+              </Text>
+              <Text size="xs" muted truncate>
+                {description}
+              </Text>
+            </Row>
           ) : (
             <Text size="xs" muted truncate>
-              {wait ? `${WAIT_MARK} ${description}` : description}
+              {description}
             </Text>
           )}
           {failed ? <Note id={noteId!} /> : null}

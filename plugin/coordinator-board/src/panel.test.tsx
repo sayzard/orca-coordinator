@@ -295,10 +295,15 @@ test('a running row waiting on a background job shows a small clock, in the list
   await p.select({ label: '보드' }, 'progress')
   const mark = p.find({ type: 'Text', text: '⏱' }) as any
   assert.ok(mark, p.summary().join(' | '))
-  assert.equal(mark.props.muted, true)
+  // Asked by the person: a muted clock was barely visible; it takes the green of "Running".
+  assert.deepEqual({ muted: Boolean(mark.props.muted), tone: mark.props.tone }, { muted: false, tone: 'success' })
   assert.ok(p.find({ type: 'Text', text: '진행 중' }))
   await p.select({ label: '보드' }, 'kanban')
-  assert.ok(p.find({ type: 'Text', text: /^⏱ / }), p.summary().join(' | '))
+  const kanbanMark = p.find({ type: 'Text', text: '⏱' }) as any
+  assert.ok(kanbanMark, p.summary().join(' | '))
+  assert.deepEqual({ muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone }, { muted: false, tone: 'success' })
+  // The description next to it stays muted and no longer carries the glyph.
+  assert.equal(p.find({ type: 'Text', text: /^⏱ / }), null)
   assert.deepEqual(p.errors, [])
   assert.deepEqual(p.warnings, [])
 
