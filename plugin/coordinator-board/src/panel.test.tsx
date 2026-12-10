@@ -295,13 +295,14 @@ test('a running row waiting on a background job shows a small clock, in the list
   await p.select({ label: '보드' }, 'progress')
   const mark = p.find({ type: 'Text', text: '⏱' }) as any
   assert.ok(mark, p.summary().join(' | '))
-  // Asked by the person: a muted clock was barely visible; it takes the green of "Running".
-  assert.deepEqual({ muted: Boolean(mark.props.muted), tone: mark.props.tone }, { muted: false, tone: 'success' })
+  // Asked by the person: a muted clock was barely visible; it takes the green of "Running", one
+  // size up from the xs lane word.
+  assert.deepEqual({ muted: Boolean(mark.props.muted), tone: mark.props.tone, size: mark.props.size }, { muted: false, tone: 'success', size: 'sm' })
   assert.ok(p.find({ type: 'Text', text: '진행 중' }))
   await p.select({ label: '보드' }, 'kanban')
   const kanbanMark = p.find({ type: 'Text', text: '⏱' }) as any
   assert.ok(kanbanMark, p.summary().join(' | '))
-  assert.deepEqual({ muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone }, { muted: false, tone: 'success' })
+  assert.deepEqual({ muted: Boolean(kanbanMark.props.muted), tone: kanbanMark.props.tone, size: kanbanMark.props.size }, { muted: false, tone: 'success', size: 'sm' })
   // The description next to it stays muted and no longer carries the glyph.
   assert.equal(p.find({ type: 'Text', text: /^⏱ / }), null)
   assert.deepEqual(p.errors, [])

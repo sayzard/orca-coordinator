@@ -345,7 +345,7 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
                 {status}
               </Text>
               {wait ? (
-                <Text size="xs" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
+                <Text size="sm" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
                   {WAIT_MARK}
                 </Text>
               ) : null}
@@ -355,7 +355,7 @@ function laneRow({ k, lane, icon, title, status, description, onPress, noteId, w
             </Row>
           ) : wait ? (
             <Row gap="xs" align="center">
-              <Text size="xs" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
+              <Text size="sm" tone={LANE_TONE[lane]} muted={!LANE_TONE[lane]}>
                 {WAIT_MARK}
               </Text>
               <Text size="xs" muted truncate>
