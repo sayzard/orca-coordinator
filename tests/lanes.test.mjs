@@ -336,18 +336,23 @@ test('a background job running 6 hours after the turn ended no longer keeps the 
   const at = (ms) => byId(deriveSessions(clone, { now: ended + ms }))['sess-working']
   assert.equal(BACKGROUND_RUNNING_MS, 6 * 60 * 60 * 1000)
   assert.equal(at(BACKGROUND_RUNNING_MS - 1).lane, 'running')
+  // Running because of the job, not the agent: the panel marks the row with a clock.
+  assert.equal(at(BACKGROUND_RUNNING_MS - 1).backgroundWait, true)
   let s = at(BACKGROUND_RUNNING_MS)
   assert.equal(s.lane, 'review')
+  assert.equal(s.backgroundWait, false)
   assert.equal(s.background, true)
   a.activity.unread = false
   assert.equal(at(BACKGROUND_RUNNING_MS + 1).lane, 'idle')
   // A question in that turn still needs the person, however old.
   a.lastAssistantMessage = 'Deployed to staging; the dev server is still up.\nShould I promote it to production?'
   assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'human')
+  assert.equal(at(60_000).backgroundWait, false)
   // A working subagent is not a background job: the session stays running.
   a.lastAssistantMessage = 'The review is with a subagent; I will apply it when it reports.'
   a.children = [{ id: 'c1', kind: 'agent', state: 'working', membership: 'live' }]
   assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'running')
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).backgroundWait, false)
 })
 
 test('a question at the end of a turn with a background job still needs the person', () => {

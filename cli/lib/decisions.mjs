@@ -63,7 +63,8 @@ export function settleHandled(sessions, store = readDecisions(), now = Date.now(
   const handled = handledKeys(store)
   return sessions.map((s) => {
     if (s.lane !== 'human' || !handled.has(`${s.sessionId}:${s.fingerprint}`)) return s
-    return { ...s, attention: null, handled: true, lane: backgroundRunning(s, now) ? 'running' : s.state === 'done' && s.unread ? 'review' : 'idle' }
+    const waiting = backgroundRunning(s, now)
+    return { ...s, attention: null, handled: true, backgroundWait: waiting, lane: waiting ? 'running' : s.state === 'done' && s.unread ? 'review' : 'idle' }
   })
 }
 

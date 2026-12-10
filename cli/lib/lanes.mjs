@@ -352,6 +352,9 @@ export function deriveSessions(ps, { agentList = null, projects = [], excludeSes
         attention,
         lane: laneFor(agent, attention, now),
         background: Boolean(agent.background),
+        // Running only because a background job will wake the agent (a scheduled check, tests):
+        // the agent itself is not working. The panel marks such rows with a clock.
+        backgroundWait: !attention && backgroundRunning(agent, now),
         // decision | offer | none from the model, when the turn was classified.
         turnLabel: agent.turnClass?.label || null,
         fingerprint: fingerprint(agent)

@@ -284,3 +284,25 @@ test('the lane word of a running session row has weight and color; idle rows sta
   assert.deepEqual(p.errors, [])
   assert.deepEqual(p.warnings, [])
 })
+
+// Asked by the person: a session running only because a background job will wake its agent (a
+// check scheduled for 15:23) gets a small clock next to "Running"; other running rows do not.
+test('a running row waiting on a background job shows a small clock, in the list and the kanban', async () => {
+  const waiting = structuredClone(status)
+  for (const g of waiting.projects) for (const s of g.sessions) if (s.sessionId === 'sess-working') s.backgroundWait = true
+  const { h } = host({ 'board.snapshot': () => ({ ok: true, status: waiting, at: 1 }) })
+  const p = await mount(panel, { host: h, locale: 'ko-KR' })
+  await p.select({ label: '보드' }, 'progress')
+  const mark = p.find({ type: 'Text', text: '⏱' }) as any
+  assert.ok(mark, p.summary().join(' | '))
+  assert.equal(mark.props.muted, true)
+  assert.ok(p.find({ type: 'Text', text: '진행 중' }))
+  await p.select({ label: '보드' }, 'kanban')
+  assert.ok(p.find({ type: 'Text', text: /^⏱ / }), p.summary().join(' | '))
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
+
+  const plain = await mount(panel, { host: host().h, locale: 'ko-KR' })
+  await plain.select({ label: '보드' }, 'progress')
+  assert.equal(plain.find({ type: 'Text', text: /⏱/ }), null)
+})

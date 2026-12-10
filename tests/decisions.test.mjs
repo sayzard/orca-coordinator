@@ -113,6 +113,7 @@ test('a handled session leaves the Needs you lane until it moves on', () => {
   const background = moved('sess-chat', { background: true })
   const laneAt = (ms) => settleHandled(background, readDecisions(), ended + ms).find((s) => s.sessionId === 'sess-chat').lane
   assert.equal(laneAt(60_000), 'running')
+  assert.equal(settleHandled(background, readDecisions(), ended + 60_000).find((s) => s.sessionId === 'sess-chat').backgroundWait, true)
   assert.ok(['review', 'idle'].includes(laneAt(BACKGROUND_RUNNING_MS)))
 })
 
