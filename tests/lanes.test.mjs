@@ -302,6 +302,27 @@ test('a request that only applies if the agent guessed wrong is an offer', () =>
   assert.ok(detectQuestion('다른 서버에서 재부팅이 끝났다면 알려 주세요.'))
 })
 
+// Detection round 2026-12-11: causes found in the labeled turns, with synthetic text.
+test('a start that waits for the person to say the word is a pending question', () => {
+  const line = '말씀하시면 목차 번역부터 바로 시작합니다.'
+  assert.equal(detectQuestion(`번역할 장을 순서대로 적어 두었습니다.\n${line}`), line)
+  assert.equal(detectQuestion('지시하시면 표지 시안부터 진행하겠습니다.'), '지시하시면 표지 시안부터 진행하겠습니다.')
+  // A single follow-up left to the person's word stays an offer.
+  assert.equal(detectQuestion('수정은 아직 커밋하지 않았습니다.\n말씀하시면 커밋하고 푸시하겠습니다.'), null)
+})
+
+test('a confirmation asked with "확인 부탁드립니다" is a pending question', () => {
+  const line = '금요일 3시 예약이 맞는지 확인 부탁드립니다.'
+  assert.equal(detectQuestion(`회의실 예약 두 건을 옮겼습니다.\n${line}\n변경 내역은 달력에 적었습니다.`), line)
+  // A report that the agent asked someone else is not an ask.
+  assert.equal(detectQuestion('담당자에게 확인을 부탁드렸습니다. 답은 아직 없습니다.'), null)
+})
+
+test('a heading that marks the listed ways as a pick-one is a pending question', () => {
+  assert.equal(detectQuestion('### 자동 잠금을 푸는 방법 (택 1)\n- 설정 앱에서 끄기\n- 터미널 명령으로 끄기'), '자동 잠금을 푸는 방법 (택 1)')
+  assert.equal(detectQuestion('자동 잠금을 푸는 방법은 두 가지이고, 둘 다 적용해 두었습니다.\n- 설정 앱에서 끄기\n- 터미널 명령으로 끄기'), null)
+})
+
 test('a step announced right after an offer belongs to the offer, not a stalled turn', () => {
   const step = '다만 먼저 열 이름부터 정리하겠습니다.'
   assert.equal(detectStall(`보고서를 저장했습니다. ${step}`), step)

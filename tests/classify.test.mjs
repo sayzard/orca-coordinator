@@ -135,6 +135,21 @@ test('buttons that only promise what the person would then have to type are drop
   assert.deepEqual(options([{ label: '문제 있음', reply: '소리가 이상합니다. 아래 내용을 참고해 주세요.' }]), [])
   // A plain "not yet" answers the question: it says when, not what.
   assert.deepEqual(options([{ label: '나중에', reply: '지금은 올리지 마세요. 내일 들어 보고 알려 드리겠습니다.' }, { label: '아직', reply: '아직입니다. 준비되면 알려 드릴게요.' }]), ['나중에', '아직'])
+  // Detection round 2026-12-11: the promise with a topic particle and "제가".
+  assert.deepEqual(options([{ label: '고친 뒤 발송', reply: '안내문을 고친 뒤 보내 주세요. 바꿀 내용은 제가 따로 말씀드리겠습니다.' }, { label: '보류', reply: '아직 보내지 말아 주세요.' }]), ['보류'])
+  assert.deepEqual(options([{ label: '내일', reply: '결과는 내일 알려 드리겠습니다.' }]), ['내일'])
+})
+
+// Detection round 2026-12-11: buttons seen in the sample, with synthetic text.
+test('buttons that report what only the person can do or check are dropped', () => {
+  const options = (list) => parseClassification(JSON.stringify({ label: 'decision', question: 'q', options: list })).options.map((o) => o.label)
+  // The reply asked the person to run something and say so.
+  assert.deepEqual(options([{ label: '등록했어', reply: '기기 등록했어. 다음 단계로 가 줘.' }]), [])
+  // The next step waits for the person's own test of the result.
+  assert.deepEqual(options([{ label: '올리기', reply: '테스트 괜찮습니다. 올려 주세요.' }, { label: '보류', reply: '아직 올리지 마세요.' }]), ['보류'])
+  assert.deepEqual(options([{ label: '배포', reply: '써 봤는데 괜찮아요. 운영에 배포해 주세요.' }]), [])
+  // Asking the agent to do or skip the work is an answer.
+  assert.deepEqual(options([{ label: '등록', reply: '네, 등록해 주세요.' }, { label: '테스트 먼저', reply: '테스트부터 돌려 주세요.' }, { label: '확인 생략', reply: '확인은 건너뛰고 올려 주세요.' }]), ['등록', '테스트 먼저', '확인 생략'])
 })
 
 test('Jev candidates: the options a reply lists, then yes / as recommended / no in its language', () => {
