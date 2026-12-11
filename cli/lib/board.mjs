@@ -11,28 +11,48 @@ function workspaceSelector(config) {
   return `path:${config.coordinatorWorkspace}`
 }
 
-async function findBoardTerminal(config) {
-  const r = await orca(['terminal', 'list', '--worktree', workspaceSelector(config)], { retry: true })
-  const match = (r.terminals || []).find((t) => t.paneTitle === BOARD_TAB_TITLE)
-  return match?.handle || null
+// The pane title can be lost while the tab lives on (an Orca restart, a renderer remount); the tab
+// title given at creation stays. Either one marks the board tab.
+function isBoardTerminal(t) {
+  return Boolean(t) && t.connected !== false && !t.orphaned && (t.paneTitle === BOARD_TAB_TITLE || t.title === BOARD_TAB_TITLE)
 }
 
-/** Returns the board terminal handle, creating the tab when it is missing. */
+function setBoardPaneTitle(handle) {
+  return orca(['terminal', 'set-pane-title', '--terminal', handle, '--title', BOARD_TAB_TITLE]).catch(() => null)
+}
+
+/** Of several board tabs, the one that still has its pane title, else the first. */
+async function findBoardTerminal(config) {
+  const r = await orca(['terminal', 'list', '--worktree', workspaceSelector(config)], { retry: true })
+  const matches = (r.terminals || []).filter((t) => t.handle && isBoardTerminal(t))
+  return matches.find((t) => t.paneTitle === BOARD_TAB_TITLE) || matches[0] || null
+}
+
+/**
+ * Returns the board terminal handle, creating the tab when it is missing. An existing tab is
+ * reused (the cached one first) and gets its pane title back when it has lost it; no tab is ever
+ * closed here.
+ */
 export async function ensureBoardHandle(config, { create = true } = {}) {
   const cachedEntry = readJson('cache/board.json', null)
   if (cachedEntry?.handle) {
     const show = await orca(['terminal', 'show', '--terminal', cachedEntry.handle]).catch(() => null)
     const t = show?.terminal
-    if (t && t.connected !== false && !t.orphaned && t.paneTitle === BOARD_TAB_TITLE) return cachedEntry.handle
+    if (isBoardTerminal(t)) {
+      if (t.paneTitle !== BOARD_TAB_TITLE) await setBoardPaneTitle(cachedEntry.handle)
+      return cachedEntry.handle
+    }
   }
-  let handle = await findBoardTerminal(config)
+  const found = await findBoardTerminal(config)
+  let handle = found?.handle || null
+  if (found && found.paneTitle !== BOARD_TAB_TITLE) await setBoardPaneTitle(handle)
   if (!handle && create) {
     // Under the plugin worker, process.execPath is Electron; it only acts as Node with this variable.
     const node = process.versions.electron ? `env ELECTRON_RUN_AS_NODE=1 ${JSON.stringify(process.execPath)}` : JSON.stringify(process.execPath)
     const command = `${node} ${JSON.stringify(coordScript())} watch`
     const r = await orca(['terminal', 'create', '--worktree', workspaceSelector(config), '--title', BOARD_TAB_TITLE, '--command', command])
     handle = r.terminal?.handle || null
-    if (handle) await orca(['terminal', 'set-pane-title', '--terminal', handle, '--title', BOARD_TAB_TITLE]).catch(() => null)
+    if (handle) await setBoardPaneTitle(handle)
   }
   if (!handle) throw new Error('board_terminal_unavailable: could not find or create the Coordinator Board terminal')
   writeJson('cache/board.json', { handle, at: Date.now() })

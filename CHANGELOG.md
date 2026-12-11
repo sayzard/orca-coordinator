@@ -55,6 +55,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The coordinator workspace no longer gains a new "Coordinator Board" terminal tab each time the
+  tab loses its pane title (an Orca restart, for one). The board tab is now found by its pane
+  title or its tab title, and gets its pane title back; with several such tabs the cached one is
+  used, else one that kept its pane title, else the first. Tabs already duplicated stay open
+  until closed by hand.
 - A session whose agent ended its turn while a background job (tests, a build) runs on now shows
   as running instead of idle or to review; the job wakes the agent when it finishes. A question or
   decision at the end of such a turn still goes to "Needs you"; once that card is answered or

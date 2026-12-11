@@ -87,7 +87,8 @@ Orca orchestration mail needs a sender. Inside an Orca terminal or chat, the cal
 plugin worker and other background processes do not (`no_active_sender_terminal`), so the board
 keeps its own terminal tab titled `Coordinator Board` in the coordinator workspace and sends as
 that pane (`--from <handle>`). That tab runs `coord watch`, which doubles as a text view of the
-board. Its handle is cached and re-resolved by pane title when stale.
+board. Its handle is cached and, when stale, found again by pane title or tab title (the pane
+title can be lost when Orca restarts, and is then set again), so the tab is not created twice.
 
 An agent or bot that Orca has attested may not speak for another pane (`consumer_fenced`); in
 that case `coord` sends as the caller itself, and replies go back to it.
