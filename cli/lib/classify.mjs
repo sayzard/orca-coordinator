@@ -111,15 +111,17 @@ function lastLine(text) {
 }
 
 // A button must not speak for something only the person can do ("인증 명령을 실행했습니다. 계속해
-// 주세요", "I ran it, continue") or leave the message for the person to finish ("계정명은
-// 아래와 같습니다:"). The model writes such buttons now and then, against its instructions.
+// 주세요", "등록했어. 이어서 해 줘", "I ran it, continue"), report a check only the person can
+// make ("테스트 괜찮습니다. 올려 주세요", "써 봤는데 괜찮아요") or leave the message for the person
+// to finish ("계정명은 아래와 같습니다:"). The model writes such buttons now and then, against its
+// instructions.
 const SPEAKS_FOR_THE_PERSON =
-  /(실행|입력|확인|설치|접속|재시작|재부팅|로그인|교체|승인|저장|설정|적용|종료|테스트|시험)[을를]?\s*(완료|(다\s*)?(했|하였|마쳤)습니다|했어요|해\s*(봤|보았)(습니다|어요))|(해|써|들어|열어|눌러)\s*(봤|보았)(습니다|어요)|(눌렀|넣었|바꿨|켰|껐|열었|붙였|붙여\s*넣었|꽂았)(습니다|어요)|\bI(['’]ve| have)? (just |already )?(ran|run|entered|typed|pasted|installed|restarted|rebooted|plugged|logged in|checked|confirmed|verified|tested|tried)\b|[:：]\s*$/i
+  /(실행|입력|확인|설치|접속|재시작|재부팅|로그인|교체|승인|저장|설정|적용|종료|테스트|시험|등록)[을를]?\s*(완료|(다\s*)?(했|하였|마쳤)습니다|했어요?(?![가-힣])|해\s*(봤|보았)(습니다|어요))|(해|써|들어|열어|눌러)\s*(봤|보았)(습니다|어요|는데|더니)|(테스트|시험|확인|점검)\s*(결과)?\s*[는은가이도]?\s*(괜찮|문제\s*없|이상\s*없)|(눌렀|넣었|바꿨|켰|껐|열었|붙였|붙여\s*넣었|꽂았)(습니다|어요)|\bI(['’]ve| have)? (just |already )?(ran|run|entered|typed|pasted|installed|restarted|rebooted|plugged|logged in|checked|confirmed|verified|tested|tried)\b|[:：]\s*$/i
 
 // A button that only promises what the person would then have to type ("고칠 곳을 먼저 알려
-// 드리겠습니다", "아래 내용을 참고해 주세요") settles nothing either. A plain "not yet" does
-// ("내일 들어 보고 알려 드리겠습니다"): it says when, not what.
-const PROMISES_MORE_TYPING = /([을를]|는지)\s*((먼저|자세히|바로|직접|따로)\s*)*(알려|설명해?|말씀해?|적어|보내)\s*드(릴게요|리겠습니다)|아래\s*(내용|와\s*같)/
+// 드리겠습니다", "바꿀 내용은 제가 따로 말씀드리겠습니다", "아래 내용을 참고해 주세요") settles
+// nothing either. A plain "not yet" does ("내일 들어 보고 알려 드리겠습니다"): it says when, not what.
+const PROMISES_MORE_TYPING = /([을를은는]|는지)\s*((제가|먼저|자세히|바로|직접|따로)\s*)*(알려|설명해?|말씀해?|적어|보내)\s*드(릴게요|리겠습니다)|아래\s*(내용|와\s*같)/
 
 /**
  * Quick-reply buttons: short labels, full replies, at most MAX_OPTIONS. Buttons that claim the
