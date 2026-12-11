@@ -213,9 +213,25 @@ function lastLine(text) {
   return (text.split('\n').filter((l) => l.trim()).pop() || '').trim().slice(0, 400)
 }
 
-function laneFor(agent, attention) {
+/**
+ * A background job past this age since the turn ended is taken for one that never ends (a dev
+ * server, a watcher): the session goes back to Idle / To review instead of Running for good.
+ */
+export const BACKGROUND_RUNNING_MS = 6 * 60 * 60 * 1000
+
+/**
+ * Whether a session (an effective agent or a board row) counts as running because of a background
+ * job: its turn ended (`stateStartedAt`, which is `mainAgent.stateStartedAt`) less than
+ * BACKGROUND_RUNNING_MS ago. Without a start time the age is unknown and the job counts.
+ */
+export function backgroundRunning(s, now = Date.now()) {
+  return Boolean(s?.background) && (!s.stateStartedAt || now - s.stateStartedAt < BACKGROUND_RUNNING_MS)
+}
+
+function laneFor(agent, attention, now) {
   if (attention) return 'human'
-  if (agent.state === 'working') return 'running'
+  // The turn ended but a background job runs on and will wake the agent: it is still working.
+  if (agent.state === 'working' || backgroundRunning(agent, now)) return 'running'
   if (agent.state === 'done') return agent.activity?.unread ? 'review' : 'idle'
   return 'unknown'
 }
@@ -232,12 +248,34 @@ function hasWorkingSubagent(agent) {
   return (agent.children || []).some((c) => c?.kind === 'agent' && c.state === 'working' && c.membership !== 'gone')
 }
 
+// How much later than the wait began the terminal must show work, so a status read while the
+// prompt was still opening is not taken for an answer.
+const RESUME_MARGIN_MS = 5000
+
+/**
+ * Seen live (Orca 1.4.271): after the person approves a plan (ExitPlanMode) or a permission in the
+ * terminal, Orca keeps the hook's wait (`state: waiting`, `agentWait`) until the agent's next hook,
+ * which can be minutes away. The program status, read from the terminal, moves on first: a menu
+ * or permission prompt shows there as `blocked`, so `working` observed after the wait began means
+ * the prompt was answered and the agent is running.
+ */
+export function resumedAfterWait(agent) {
+  const ps = agent.programStatus
+  if (ps?.state !== 'working' || !ps.observedAt) return false
+  if (!agent.agentWait && agent.state !== 'waiting' && agent.state !== 'blocked') return false
+  const since = agent.agentWait?.since || agent.mainAgent?.stateStartedAt || agent.stateStartedAt || 0
+  return ps.observedAt > since + RESUME_MARGIN_MS
+}
+
 /**
  * Orca keeps a session `working` ("monitoring") while a background shell runs, even after the
  * agent's turn has ended; `mainAgent.state` says whether the agent itself is done or waiting.
- * A session with a working subagent stays running: the main agent resumes when it reports back.
+ * The finished turn is read and judged like any other (a question in it needs the person), and
+ * `background` keeps the session in the running lane otherwise, for BACKGROUND_RUNNING_MS. A session with a working
+ * subagent stays `working`: the main agent resumes when it reports back.
  */
 export function effectiveAgent(agent) {
+  if (resumedAfterWait(agent)) return { ...agent, state: 'working', agentWait: null, stateStartedAt: agent.programStatus.observedAt }
   const main = agent.mainAgent
   if (agent.state === 'working' && main && (main.state === 'done' || main.state === 'waiting') && !hasWorkingSubagent(agent)) {
     return { ...agent, state: main.state, stateStartedAt: main.stateStartedAt || agent.stateStartedAt, background: true }
@@ -285,21 +323,34 @@ export function applyFinalReplies(ps, finals = {}) {
 }
 
 /**
+ * Orca reports no `orcaSessionId` for agents on a paired server; the pane key (which carries the
+ * agent's session uuid) is stable across polls, so it identifies the session on that server.
+ */
+function remoteSessionId(env, agent) {
+  return env && agent.paneKey ? `remote:${env.id}:${agent.paneKey}` : null
+}
+
+/**
  * @param {object} ps result of `orca worktree ps --json`
  * @param {object} opts
  * @param {object} [opts.agentList] result of `orca agent list --json`
  * @param {string[]} [opts.projects] managed repo ids (empty = all)
  * @param {string[]} [opts.excludeSessions] orcaSessionIds to leave out (the coordinator)
+ * @param {number} [opts.now] current time, for the age of background jobs
  */
-export function deriveSessions(ps, { agentList = null, projects = [], excludeSessions = [] } = {}) {
+export function deriveSessions(ps, { agentList = null, projects = [], excludeSessions = [], now = Date.now() } = {}) {
   const kinds = new Map()
   for (const a of agentList?.agents || []) if (a.orcaSessionId) kinds.set(a.orcaSessionId, a)
   const sessions = []
   for (const ws of ps?.worktrees || []) {
     if (ws.isArchived) continue
     if (projects.length && !projects.includes(ws.repoId)) continue
+    // A worktree on a paired Orca server (see withRemoteWorktrees in data.mjs). This machine's own
+    // worktrees, ssh hosts included, carry environment { id: 'local' }.
+    const env = ws.environment?.id && ws.environment.id !== 'local' ? ws.environment : null
     for (const raw of ws.agents || []) {
-      if (!raw.orcaSessionId || excludeSessions.includes(raw.orcaSessionId)) continue
+      const sessionId = raw.orcaSessionId || remoteSessionId(env, raw)
+      if (!sessionId || excludeSessions.includes(sessionId)) continue
       const agent = effectiveAgent(raw)
       const listed = kinds.get(agent.orcaSessionId)
       const handle = typeof agent.address === 'string' ? agent.address : null
@@ -307,14 +358,21 @@ export function deriveSessions(ps, { agentList = null, projects = [], excludeSes
       // Seen live: Orca keeps a terminal agent listed after its pane is closed, with no `term_`
       // address (and `orca agent show` lists no places). Nothing can be read or answered there.
       if (kind === 'terminal' && !handle?.startsWith('term_')) continue
-      const attention = attentionFor(agent)
+      const found = attentionFor(agent)
+      // Replies go to an Orca session id or a terminal handle on this machine; a session on a
+      // paired server has neither, so it is answered in the session itself.
+      const attention = found && env ? { ...found, canReply: false } : found
+      const project = ws.repo || ws.displayName || ''
       sessions.push({
-        sessionId: agent.orcaSessionId,
+        sessionId,
         kind,
         agent: agent.agentType || listed?.agent || null,
         worktreeId: ws.worktreeId,
         repoId: ws.repoId,
-        project: ws.repo || ws.displayName || '',
+        // The server name tells a remote project from a local one of the same name.
+        project: env?.name ? `${project} @ ${env.name}` : project,
+        environment: env ? env.name || env.id : null,
+        environmentId: env ? env.id : null,
         workspace: ws.displayName || (ws.branch || '').replace(/^refs\/heads\//, ''),
         workspaceSelector: ws.address?.worktree ? ws.address.worktree : `id:${ws.worktreeId}`,
         path: ws.path,
@@ -331,8 +389,11 @@ export function deriveSessions(ps, { agentList = null, projects = [], excludeSes
         unread: Boolean(agent.activity?.unread),
         updatedAt: agent.updatedAt || ws.lastActivityAt || null,
         attention,
-        lane: laneFor(agent, attention),
+        lane: laneFor(agent, attention, now),
         background: Boolean(agent.background),
+        // Running only because a background job will wake the agent (a scheduled check, tests):
+        // the agent itself is not working. The panel marks such rows with a clock.
+        backgroundWait: !attention && backgroundRunning(agent, now),
         // decision | offer | none from the model, when the turn was classified.
         turnLabel: agent.turnClass?.label || null,
         fingerprint: fingerprint(agent)

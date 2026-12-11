@@ -142,6 +142,31 @@ test('pressing a kanban card opens its session', async () => {
   await p.press({ testId: 's:sess-working' })
   const open = sent.find((s) => s.name === 'session.open')?.input as { kind: string; handle: string }
   assert.deepEqual({ kind: open.kind, handle: open.handle }, { kind: 'terminal', handle: 'term_w-0004' })
+  // Opening is its own answer: no "Opened the session." line stays under the row.
+  assert.equal(p.find({ text: 'Opened the session.' }), null)
+})
+
+// Asked by the person: a session on a paired Orca server did nothing when pressed.
+test('a remote session row says to open it from the sidebar when the board cannot', async () => {
+  const remote = { sessionId: 'remote:env-gpu:pane-1', kind: 'chat', agent: 'antigravity', title: 'Fix the fare loader', state: 'working', lane: 'running', updatedAt: 1, workspace: 'svc', handle: null, workspaceSelector: 'id:repo-remote::/home/me/svc', path: '/home/me/svc', environment: 'gpu-box', environmentId: 'env-gpu' }
+  const group = { repoId: 'repo-remote', project: 'svc @ gpu-box', counts: { human: 0, running: 1, review: 0, idle: 0, unknown: 0 }, sessions: [remote] }
+  const snapshot = { ok: true, status: { ...status, projects: [...status.projects, group] }, at: 1 }
+  const { h, sent } = host({
+    'board.snapshot': () => snapshot,
+    'session.open': (input: unknown) => {
+      sent.push({ name: 'session.open', input })
+      return { ok: false, code: 'open_remote', message: 'workspace not listed' }
+    }
+  })
+  const p = await mount(panel, { host: h, locale: 'en-US' })
+  await p.select({ label: 'Board' }, 'progress')
+  const row = p.findAll({ type: 'ListItem' }).find((e) => e.key?.endsWith('p:remote:env-gpu:pane-1'))
+  assert.ok(row)
+  await p.press(row)
+  const open = sent.find((s) => s.name === 'session.open')?.input as { environment: string }
+  assert.equal(open.environment, 'env-gpu')
+  assert.ok(p.find({ text: /Open it from the Orca sidebar/ }))
+  assert.deepEqual(p.errors, [])
 })
 
 // Asked by the person: follow-up rows for closed sessions could be neither pressed nor removed.
@@ -258,4 +283,26 @@ test('the lane word of a running session row has weight and color; idle rows sta
   assert.equal(p.find({ type: 'Text', text: '대기' }), null)
   assert.deepEqual(p.errors, [])
   assert.deepEqual(p.warnings, [])
+})
+
+// Asked by the person: a session running only because a background job will wake its agent (a
+// check scheduled for 15:23) gets a small clock next to "Running"; other running rows do not.
+test('a running row waiting on a background job shows a small clock, in the list and the kanban', async () => {
+  const waiting = structuredClone(status)
+  for (const g of waiting.projects) for (const s of g.sessions) if (s.sessionId === 'sess-working') s.backgroundWait = true
+  const { h } = host({ 'board.snapshot': () => ({ ok: true, status: waiting, at: 1 }) })
+  const p = await mount(panel, { host: h, locale: 'ko-KR' })
+  await p.select({ label: '보드' }, 'progress')
+  const mark = p.find({ type: 'Text', text: '⏱' }) as any
+  assert.ok(mark, p.summary().join(' | '))
+  assert.equal(mark.props.muted, true)
+  assert.ok(p.find({ type: 'Text', text: '진행 중' }))
+  await p.select({ label: '보드' }, 'kanban')
+  assert.ok(p.find({ type: 'Text', text: /^⏱ / }), p.summary().join(' | '))
+  assert.deepEqual(p.errors, [])
+  assert.deepEqual(p.warnings, [])
+
+  const plain = await mount(panel, { host: host().h, locale: 'ko-KR' })
+  await plain.select({ label: '보드' }, 'progress')
+  assert.equal(plain.find({ type: 'Text', text: /⏱/ }), null)
 })

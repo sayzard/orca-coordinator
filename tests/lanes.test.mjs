@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deriveSessions, detectQuestion, detectStall, groupByProject, fingerprint, applyFinalReplies, turnKey } from '../cli/lib/lanes.mjs'
+import { deriveSessions, detectQuestion, detectStall, groupByProject, fingerprint, applyFinalReplies, turnKey, BACKGROUND_RUNNING_MS } from '../cli/lib/lanes.mjs'
 import { autoCardFor } from '../cli/lib/decisions.mjs'
 
 const ps = JSON.parse(readFileSync(new URL('./fixtures/worktree-ps.json', import.meta.url), 'utf8'))
@@ -82,6 +82,25 @@ test('archived workspaces, unmanaged projects and the coordinator are left out',
   assert.equal(all.filter((x) => x.sessionId === 'sess-idle').length, 1) // the archived copy is skipped
   const alphaOnly = deriveSessions(ps, { projects: ['repo-alpha'] })
   assert.deepEqual([...new Set(alphaOnly.map((x) => x.project))], ['alpha'])
+})
+
+// Seen live: a plan approved in the terminal kept Orca's wait (state waiting, agentWait) for
+// minutes while the terminal showed the agent working, so the board kept asking for the approval.
+test('a wait the terminal has moved past is running, not a card', () => {
+  const clone = structuredClone(ps)
+  const menu = clone.worktrees.flatMap((w) => w.agents || []).find((a) => a.orcaSessionId === 'sess-menu')
+  menu.toolName = 'ExitPlanMode'
+  menu.programStatus = { state: 'working', message: 'View phone mockups', observedAt: menu.agentWait.since + 300_000 }
+  let s = byId(deriveSessions(clone))['sess-menu']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.attention, null)
+  // Working seen right as the prompt opened is not an answer.
+  menu.programStatus.observedAt = menu.agentWait.since + 1000
+  s = byId(deriveSessions(clone))['sess-menu']
+  assert.equal(s.lane, 'human')
+  // Neither is a blocked status, however recent.
+  menu.programStatus = { state: 'blocked', kind: 'permission', message: 'Allow Bash?', observedAt: menu.agentWait.since + 300_000 }
+  assert.equal(byId(deriveSessions(clone))['sess-menu'].lane, 'human')
 })
 
 test('agent list kinds override the address heuristic', () => {
@@ -366,11 +385,18 @@ test('a finished turn with a working subagent stays running', () => {
   let s = byId(deriveSessions(clone))['sess-working']
   assert.equal(s.lane, 'running')
   assert.equal(s.background, false)
-  // Once the subagent is done, the finished turn counts again (unread output: to review).
+  // Once the subagent is done, the finished turn is read again; Orca still reports the session as
+  // working, so a background job runs on and the session stays running.
   a.subagents[0].state = 'done'
+  s = byId(deriveSessions(clone, { now: 1795436202351 + 60_000 }))['sess-working']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.state, 'done')
+  assert.equal(s.background, true)
+  // When nothing runs any more Orca reports the session as done (unread output: to review).
+  a.state = 'done'
   s = byId(deriveSessions(clone))['sess-working']
   assert.equal(s.lane, a.activity?.unread ? 'review' : 'idle')
-  assert.equal(s.background, true)
+  assert.equal(s.background, false)
 })
 
 // Seen live: newer Orca builds list the subagent under `children` with kind `agent`.
@@ -387,7 +413,105 @@ test('a working subagent reported under children keeps the session running', () 
   assert.equal(s.lane, 'running')
   a.children[0].state = 'done'
   s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.background, true)
+  a.state = 'done'
+  s = byId(deriveSessions(clone))['sess-working']
   assert.notEqual(s.lane, 'running')
+})
+
+// Reported by the person: a turn ended with "the tests are still running; a background task will
+// wake me when they finish" and the board put the session under Idle. The agent is still at work.
+test('a finished turn with a background job and no question stays running', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  Object.assign(a, {
+    state: 'working',
+    stateStartedAt: 1795426800000,
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: 1795435535871 },
+    workingMode: 'monitoring',
+    programStatus: null,
+    children: [],
+    activity: { ...(a.activity || {}), unread: true },
+    lastAssistantMessage: 'The full test run is still going. A background task will wake me when it finishes, and I will report the result then.'
+  })
+  const now = 1795435535871 + 60_000
+  let s = byId(deriveSessions(clone, { now }))['sess-working']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.attention, null)
+  assert.equal(s.background, true)
+  // The finished turn is still read: its key and state are the main agent's.
+  assert.equal(s.state, 'done')
+  assert.equal(turnKey(a), 'done:1795435535871')
+  // The same in Korean, and with the classifier calling it a report.
+  a.lastAssistantMessage = '전체 테스트가 아직 돌고 있습니다. 끝나면 백그라운드 작업이 알려 주니 그때 결과를 정리하겠습니다.'
+  a.turnClass = { label: 'none', question: '', options: [] }
+  s = byId(deriveSessions(clone, { now }))['sess-working']
+  assert.equal(s.lane, 'running')
+  assert.equal(s.attention, null)
+})
+
+// Decided by the person: a background job still going 6 hours after the turn ended is taken for
+// one that never ends (seen live: a codex session "monitoring" for days after its deploy report),
+// so the session goes back to To review / Idle. The age counts from mainAgent.stateStartedAt.
+test('a background job running 6 hours after the turn ended no longer keeps the session running', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  const ended = 1795435535871
+  Object.assign(a, {
+    state: 'working',
+    stateStartedAt: ended - 3_600_000,
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: ended },
+    workingMode: 'monitoring',
+    children: [],
+    activity: { ...(a.activity || {}), unread: true },
+    lastAssistantMessage: 'Deployed to production. The dev server keeps running in the background.'
+  })
+  const at = (ms) => byId(deriveSessions(clone, { now: ended + ms }))['sess-working']
+  assert.equal(BACKGROUND_RUNNING_MS, 6 * 60 * 60 * 1000)
+  assert.equal(at(BACKGROUND_RUNNING_MS - 1).lane, 'running')
+  // Running because of the job, not the agent: the panel marks the row with a clock.
+  assert.equal(at(BACKGROUND_RUNNING_MS - 1).backgroundWait, true)
+  let s = at(BACKGROUND_RUNNING_MS)
+  assert.equal(s.lane, 'review')
+  assert.equal(s.backgroundWait, false)
+  assert.equal(s.background, true)
+  a.activity.unread = false
+  assert.equal(at(BACKGROUND_RUNNING_MS + 1).lane, 'idle')
+  // A question in that turn still needs the person, however old.
+  a.lastAssistantMessage = 'Deployed to staging; the dev server is still up.\nShould I promote it to production?'
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'human')
+  assert.equal(at(60_000).backgroundWait, false)
+  // A working subagent is not a background job: the session stays running.
+  a.lastAssistantMessage = 'The review is with a subagent; I will apply it when it reports.'
+  a.children = [{ id: 'c1', kind: 'agent', state: 'working', membership: 'live' }]
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).lane, 'running')
+  assert.equal(at(3 * BACKGROUND_RUNNING_MS).backgroundWait, false)
+})
+
+test('a question at the end of a turn with a background job still needs the person', () => {
+  const clone = structuredClone(ps)
+  const a = clone.worktrees[1].agents[0]
+  Object.assign(a, {
+    state: 'working',
+    mainAgent: { state: 'done', stateStartedAt: 1795435535871 },
+    children: [],
+    lastAssistantMessage: 'The dev server is running in the background.\nShould I deploy to staging or production?'
+  })
+  let s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.attention.text, 'Should I deploy to staging or production?')
+  // A decision from the classifier wins the same way.
+  a.lastAssistantMessage = 'The dev server is running in the background. Pick the region and I will deploy.'
+  a.turnClass = { label: 'decision', question: 'Which region should I deploy to?', options: [] }
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.attention.text, 'Which region should I deploy to?')
+  // The main agent waiting (a question asked through the hook) is attention as well.
+  delete a.turnClass
+  a.mainAgent = { state: 'waiting', stateStartedAt: 1795435535871 }
+  s = byId(deriveSessions(clone))['sess-working']
+  assert.equal(s.lane, 'human')
+  assert.equal(s.background, true)
 })
 
 // Reported by the person: a turn ended with a plan and "I'll go in this order, starting with

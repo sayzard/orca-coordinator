@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A small clock (⏱) after "Running" marks a session whose agent ended its turn and waits for a
+  background job to wake it (a check scheduled for later, a test run), in the progress list and
+  the kanban. Session rows carry it as `backgroundWait`.
 - Turn classification, off by default and chosen in the Settings tab (or
   `coord setup --classifier claude|jev|off`): each finished turn without a menu or permission
   prompt is classified once (cached) as a decision for the person, an optional offer, or a report.
@@ -51,6 +54,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A session whose agent ended its turn while a background job (tests, a build) runs on now shows
+  as running instead of idle or to review; the job wakes the agent when it finishes. A question or
+  decision at the end of such a turn still goes to "Needs you"; once that card is answered or
+  dismissed, the session shows as running. A job still going 6 hours after the turn ended
+  (`mainAgent.stateStartedAt`) is taken for one that never ends, such as a dev server, and the
+  session goes back to idle or to review.
+- A plan or permission approved in the terminal no longer stays under "Needs you". Orca keeps the
+  hook's wait until the agent's next hook, sometimes for minutes, while the terminal already shows
+  it working; a `working` program status seen more than 5 s after the wait began now counts as
+  running. A prompt still open shows as `blocked` there and keeps its card.
+- Sessions on paired Orca servers (`--environment`) now show on the board. A local
+  `orca worktree ps` lists them only as omitted hosts, so the board asks each server in parallel
+  and skips the ones it cannot reach. Their projects are labeled `name @ server`, and their
+  questions are answered in the session (the board cannot send to a remote session). Pressing a
+  remote row says to open it from the Orca sidebar: Orca's `workspace.list` does not list paired
+  servers' workspaces yet, `worktree activate --environment` opens the worktree on the server
+  rather than in this window, and `terminal switch --environment` brings a shell terminal forward
+  rather than the agent's chat tab. Session rows also show why an open failed instead of doing
+  nothing.
 - Kanban "Follow-up" rows can be cleared from the board with their own × button, and open their
   session with an open button while it is on the board. A row whose session has left the board
   (closed chat, released worker) says "session closed" instead of being a dead, unpressable row.

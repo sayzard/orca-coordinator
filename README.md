@@ -161,6 +161,9 @@ A turn that stops right after announcing its next step ("I'll go in this order a
 step 2 now") also needs you: nothing happens until you say "go ahead". A narrow rule catches it,
 also when the classifier calls the turn a report or is off; the card asks whether to proceed and has a one-tap go-ahead. A session whose background job or
 subagent is still running is left alone, as is a reply that says it resumes when a job reports.
+Such a session shows as running until the job ends, unless its turn ended with a question, and
+for at most 6 hours after the turn ended (a job that never ends, such as a dev server, would
+otherwise keep it there).
 
 The Jev key is entered in the Settings tab and kept in Orca's encrypted plugin secrets (the OS
 keychain), never in the coordinator's files; the board passes it to `coord` as
@@ -209,6 +212,19 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - Pressing the status bar item toggles the right sidebar; Orca has no API to open a specific panel.
 - Work is assigned on the local host only. Paired servers, PR merging from the board, follow-up
   questions and image attachments are not implemented yet.
+- Sessions on paired Orca servers (`--environment`) are shown, labeled `project @ server`, but:
+  - They cannot be opened from the board; pressing one says to open it from the Orca sidebar.
+    Orca's plugin `workspace.list` leaves out paired servers' workspaces, `orca worktree activate
+    --environment` opens the worktree on the server rather than in this window, and `orca terminal
+    switch --environment` brings a shell terminal forward, not the agent's chat tab. Tracked in
+    stablyai/orca#40723, #48366 and #30852 (PR #48389). Once `workspace.list` lists them with a
+    `runtime:<id>` host, the board opens them without changes.
+  - Their questions are answered in the session: the board's reply paths (Orca session id or a
+    local terminal handle) do not reach them, and those servers reject `orca agent` commands.
+  - A finished remote session shows as Idle, never To review: Orca reports no unread state for it.
+  - Unreachable servers are skipped. Managed projects (`coord setup --projects`) and the Settings
+    picker list local repositories only, so restricting the board to some projects hides every
+    paired server's sessions.
 - Replies from the coordinator to the board go to the board's mailbox terminal
   (`Coordinator Board` tab); it is recreated if closed.
 - The default routing table names models available in late 2026; update it as providers ship new
