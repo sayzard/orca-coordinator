@@ -25,13 +25,19 @@ const QUESTION_PATTERNS = [
   /(괜찮|좋)(으시?면|다고\s*(말씀\s*)?(해\s*주|하)시면)\s[^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
   // A choice the next step waits for: '좌석을 고르시고 결제까지 마치시면 일정표를 만들겠습니다'.
   /(고르|정하|선택하)시고\s[^.?!]{0,80}시면[,\s][^.?!]{0,80}(겠습니다|겠어요|[가-힣]게요)/,
+  // A start that waits for the person's word: '말씀하시면 목차 번역부터 바로 시작합니다'. Leaving a
+  // single follow-up to the person ('말씀하시면 커밋하겠습니다') stays an offer.
+  /(말씀|지시)하시면\s[^.?!]{0,60}부터\s[^.?!]{0,30}(시작|진행|착수)(합니다|하겠습니다|할게요)/,
+  // A confirmation asked in the formal way: '금요일 3시 예약이 맞는지 확인 부탁드립니다'.
+  /확인\s*부탁드(립니다|려요|리겠습니다)/,
   /\b(shall i|should i|would you like|do you want|please confirm|let me know|tell me (which|whether|if)|which (one|option|would you)|can you confirm|okay to proceed|your call|up to you)\b/i
 ]
 
 // Lines that flag a decision for the person ("결정이 필요한 것: …", "정해 주실 것이 있습니다",
 // "Decision needed: …"), unless they say none is needed ("결정 불필요", "no decision needed").
+// A heading that marks the listed ways as a pick-one for the person ("끄는 방법 (택 1)") counts too.
 const DECISION_MARKER =
-  /(결정|선택|판단|승인)(이|을|를)?\s*(필요|해\s*주셔야|하셔야)|결정할\s*(것|사항|부분)|결정\s*사항|남은\s*결정이\s*있|(정해\s*주|결정해\s*주|선택해\s*주|정하|골라\s*주|고르)(셔야|실\s*(것|일|부분|사항))|고르시면\s*(됩니다|[^.]*겠습니다)|\b(decisions? (needed|required)|needs? your (decision|input|approval)|for you to decide|you('ll| will)? need to decide)\b/i
+  /\(\s*택\s*(1|일|하나)\s*\)|(결정|선택|판단|승인)(이|을|를)?\s*(필요|해\s*주셔야|하셔야)|결정할\s*(것|사항|부분)|결정\s*사항|남은\s*결정이\s*있|(정해\s*주|결정해\s*주|선택해\s*주|정하|골라\s*주|고르)(셔야|실\s*(것|일|부분|사항))|고르시면\s*(됩니다|[^.]*겠습니다)|\b(decisions? (needed|required)|needs? your (decision|input|approval)|for you to decide|you('ll| will)? need to decide)\b/i
 const DECISION_NEGATED = /불필요|필요\s*(없|하지\s*않)|\bno decisions? (needed|required)\b|\bnot? need(ed)? to decide\b/i
 
 // An optional follow-up ("원하시면 …하겠습니다", "필요하면 말씀해 주세요", "let me know if you want …")
