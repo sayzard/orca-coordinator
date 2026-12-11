@@ -103,6 +103,12 @@ All notable changes to this project are documented here. The format follows
   agent guessed wrong ("찾으시던 자료가 이 표가 아니었다면 알려 주세요"), and a step announced
   right after an offer on the same line, which the stalled-turn rule no longer flags ("표로도 받고
   싶으시면 말씀해 주세요. 다만 먼저 열 이름부터 정리하겠습니다.").
+- Quick-reply buttons are dropped as well when they report what only the person can do or check
+  ("등록했어. 이어서 해 줘", "테스트 괜찮습니다. 올려 주세요") or promise more typing with a
+  topic particle ("바꿀 내용은 제가 따로 말씀드리겠습니다").
+- The rules find a start that waits for the person's word ("말씀하시면 목차 번역부터 바로
+  시작합니다"), a confirmation asked as "… 확인 부탁드립니다", and a heading that marks the listed
+  ways as a pick-one ("… 방법 (택 1)").
 - A session whose turn has ended while a subagent is still working stays under "Running": the
   agent carries on when the subagent reports back. Only a background shell on its own lets the
   finished turn count.
